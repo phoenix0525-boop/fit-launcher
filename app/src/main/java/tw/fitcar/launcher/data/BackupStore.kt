@@ -15,9 +15,11 @@ object BackupStore {
             "manual_brightness" to s.display.manualBrightness, "smooth_transition" to s.display.smoothTransition,
             "experimental_split" to (s.navOpenMode==NavOpenMode.SPLIT_FIRST), "media_mode" to (if(s.mediaMode==MediaMode.FIXED) "fixed" else "follow"),
             "shortcut_pages" to s.shortcutPages, "split_navigation_side" to s.splitNavigationSide.id,
-            "accent_theme" to s.accentTheme, "visual_style" to s.visualStyle, "speed_alert_kmh" to s.speedAlertKmh)
+            "accent_theme" to s.accentTheme, "visual_style" to s.visualStyle, "speed_alert_kmh" to s.speedAlertKmh,
+            "sleep_minutes" to s.sleepMinutes)
         listOf("bind_navigation" to s.bindings.navigation,"bind_music" to s.bindings.music,"bind_shield" to s.bindings.shield,"home_address" to s.homeAddress,"work_address" to s.workAddress).forEach { (k,v) -> if(v!=null) main[k]=v }
         s.shortcuts.forEachIndexed { i,v -> if(v!=null) main["shortcut_$i"]=v }
+        s.favorites.forEachIndexed { i,f -> if(f!=null) { main[tw.fitcar.launcher.nav.FavoritePlaces.labelKey(i)]=f.label; main[tw.fitcar.launcher.nav.FavoritePlaces.addressKey(i)]=f.address } }
         s.display.periods.forEach { p -> main["period_${p.id}_start"]=p.startMinutes; main["period_${p.id}_end"]=p.endMinutes; main["period_${p.id}_brightness"]=p.brightness }
         fun sp(name: String)=context.getSharedPreferences(name,Context.MODE_PRIVATE)
         val theme=sp("theme_appearance")
@@ -37,7 +39,7 @@ object BackupStore {
             }
         } + "歌詞：關閉，需重新同意" + "亮度：回到依時段排程"
     }
-    private fun label(k: String) = mapOf("bind_navigation" to "導航App", "bind_music" to "播放器", "bind_shield" to "測速App", "home_address" to "回家地址", "work_address" to "公司地址", "shortcut_pages" to "捷徑頁數", "clarity" to "卡片透明度", "split_navigation_side" to "分割排列目標")[k] ?: k
+    private fun label(k: String) = mapOf("bind_navigation" to "導航App", "bind_music" to "播放器", "bind_shield" to "測速App", "home_address" to "回家地址", "work_address" to "公司地址", "sleep_minutes" to "睡眠／勿擾", "fav_1_address" to "目的地 1 地址", "fav_2_address" to "目的地 2 地址", "fav_3_address" to "目的地 3 地址", "fav_1_label" to "目的地 1 名稱", "fav_2_label" to "目的地 2 名稱", "fav_3_label" to "目的地 3 名稱", "shortcut_pages" to "捷徑頁數", "clarity" to "卡片透明度", "split_navigation_side" to "分割排列目標")[k] ?: k
     private fun SharedPreferences.Editor.putValue(k: String, v: Any) { when (v) {
         is Boolean -> putBoolean(k,v); is Int -> putInt(k,v); is String -> putString(k,v)
         else -> error("不支援的設定型別")

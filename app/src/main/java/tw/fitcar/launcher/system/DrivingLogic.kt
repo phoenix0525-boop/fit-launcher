@@ -44,6 +44,10 @@ data class TripState(
     val lastLat: Double? = null,
     val lastLon: Double? = null,
     val lastElapsed: Long = 0L,
+    /** 0.4.41：本趟 GPS 最高車速（只計精度合格的定位）。 */
+    val maxKmh: Float = 0f,
+    /** 0.4.41：本趟第一個合格定位的 elapsedRealtime；0 = 尚未開始。 */
+    val startElapsed: Long = 0L,
 )
 
 object Trip {
@@ -58,16 +62,37 @@ object Trip {
         if (accuracyM == null || accuracyM > MAX_ACCURACY_M) return s
         val lastLat = s.lastLat
         val lastLon = s.lastLon
-        if (lastLat == null || lastLon == null || s.lastElapsed <= 0L) return s.copy(lastLat = lat, lastLon = lon, lastElapsed = elapsed)
+        if (lastLat == null || lastLon == null || s.lastElapsed <= 0L) return s.copy(lastLat = lat, lastLon = lon, lastElapsed = elapsed,
+            startElapsed = if (s.startElapsed > 0L) s.startElapsed else elapsed, maxKmh = maxOf(s.maxKmh, plausibleKmh(speedKmh)))
         val dt = elapsed - s.lastElapsed
         if (dt <= 0L) return s
-        if (dt >= NEW_TRIP_GAP_MS) return TripState(lastLat = lat, lastLon = lon, lastElapsed = elapsed)
+        if (dt >= NEW_TRIP_GAP_MS) return TripState(lastLat = lat, lastLon = lon, lastElapsed = elapsed, startElapsed = elapsed, maxKmh = plausibleKmh(speedKmh))
         if (dt > MAX_SEGMENT_GAP_MS) return s.copy(lastLat = lat, lastLon = lon, lastElapsed = elapsed)
         val d = distanceM(lastLat, lastLon, lat, lon)
         if (d / dt * 3600.0 > MAX_IMPLIED_KMH) return s.copy(lastLat = lat, lastLon = lon, lastElapsed = elapsed)
         // 停車時的定位飄移：保留原點、不累加
         if ((speedKmh ?: 0f) < 2f && d < 15.0) return s.copy(lastElapsed = elapsed)
-        return s.copy(distanceM = s.distanceM + d, movingMs = s.movingMs + dt, lastLat = lat, lastLon = lon, lastElapsed = elapsed)
+        return s.copy(distanceM = s.distanceM + d, movingMs = s.movingMs + dt, lastLat = lat, lastLon = lon, lastElapsed = elapsed,
+            maxKmh = maxOf(s.maxKmh, plausibleKmh(speedKmh)))
+    }
+
+    /** GPS 回報的車速只在 0–[MAX_IMPLIED_KMH] 之間採用，避免跳點把最高速衝到不合理數字。 */
+    private fun plausibleKmh(speedKmh: Float?): Float =
+        speedKmh?.takeIf { it.isFinite() && it >= 0f && it <= MAX_IMPLIED_KMH } ?: 0f
+
+    /** 平均車速（行駛中時間）；行駛不足 1 分鐘時不顯示，避免起步時數字亂跳。 */
+    fun averageKmh(s: TripState): Double? =
+        if (s.movingMs < 60_000L || s.distanceM <= 0.0) null else s.distanceM / s.movingMs * 3600.0
+
+    /** 本趟經過時間（含停等），從第一個合格定位起算。 */
+    fun elapsedMs(s: TripState, now: Long): Long = if (s.startElapsed <= 0L) 0L else (now - s.startElapsed).coerceAtLeast(0L)
+
+    /** 主畫面小卡：里程超過 0.1 km 才顯示，避免停車原地飄移出現「0.0 km」。 */
+    fun visible(s: TripState): Boolean = s.distanceM >= 100.0
+
+    fun formatDuration(ms: Long): String {
+        val minutes = (ms / 60_000L).coerceAtLeast(0L)
+        return "%d:%02d".format(minutes / 60, minutes % 60)
     }
 
     fun distanceM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {

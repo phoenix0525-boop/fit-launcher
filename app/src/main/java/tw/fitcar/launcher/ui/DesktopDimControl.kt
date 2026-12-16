@@ -24,9 +24,9 @@ object DesktopDimStore {
         state.value=next
     }
 }
-@Composable internal fun DesktopDimShortcut() {
+@Composable internal fun DesktopDimShortcut(allowedNow: () -> Boolean = { true }) {
     val active by DesktopDimStore.active.collectAsState()
-    SecondaryButton(if(active) "恢復亮度" else "桌面調暗",{ DesktopDimStore.manual.value=!active })
+    SecondaryButton(if(active) "恢復亮度" else "桌面調暗",{ if (allowedNow()) DesktopDimStore.manual.value=!active })
 }
 @Composable internal fun DesktopDimSettings() {
     val context=LocalContext.current

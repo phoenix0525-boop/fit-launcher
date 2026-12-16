@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -136,16 +138,27 @@ fun FullScreenAppList(
 @Composable
 private fun AppTile(app: AppEntry, selected: Boolean, onSelect: (AppEntry) -> Unit) {
     val p = LocalPalette.current
+    // 0.4.41：圖示放在統一的圓角底板上；按下輕微縮小。底板最大 96 dp，六欄窄螢幕自動縮小。
+    val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val scale = rememberPressScale(interaction)
     Column(
         Modifier
+            .pressScale(scale)
             .clip(RadiusMd)
-            .background(if (selected) p.accentSoft else p.surfaceStrong)
-            .border(if (selected) 2.dp else 1.dp, if (selected) p.accent else p.line, RadiusMd)
-            .clickable { onSelect(app) }
-            .padding(vertical = 18.dp, horizontal = 8.dp),
+            .background(if (selected) p.accentSoft else androidx.compose.ui.graphics.Color.Transparent)
+            .then(if (selected) Modifier.border(2.dp, p.accent, RadiusMd) else Modifier)
+            .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current) { onSelect(app) }
+            .padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AppIcon(app.icon, 72.dp)
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            Modifier.fillMaxWidth(0.82f).widthIn(max = 96.dp).aspectRatio(1f)
+                .softShadow(p, RadiusLg, elevation = 4.dp).clip(RadiusLg)
+                .background(p.cardBrush(1f)).border(1.dp, p.cardEdge(), RadiusLg),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon(app.icon, maxWidth * 0.72f)
+        }
         Spacer(Modifier.height(10.dp))
         // 不顯示套件名稱（開發用資訊）；名稱加大
         Text(app.label, color = p.text, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 23.sp, modifier = Modifier.fillMaxWidth())

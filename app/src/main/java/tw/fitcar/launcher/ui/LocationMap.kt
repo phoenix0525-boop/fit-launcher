@@ -128,7 +128,11 @@ internal fun FreeMapPanel(gps: GpsState, modifier: Modifier = Modifier) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val view = remember(context) {
         MapLibre.getInstance(context.applicationContext)
-        MapView(context, MapLibreMapOptions.createFromAttributes(context).localIdeographFontFamily("sans-serif")).apply { onCreate(null) }
+        MapView(context, MapLibreMapOptions.createFromAttributes(context).localIdeographFontFamily("sans-serif")).apply {
+            onCreate(null)
+            // 0.4.41 地圖省電：最高 30 FPS（行車跟隨每秒動畫一次已足夠順，GPU 工作約減半）；onCreate 之後才能設定
+            runCatching { setMaximumFps(tw.fitcar.launcher.system.MapPower.MAX_FPS) }
+        }
     }
     var map by remember(view) { mutableStateOf<MapLibreMap?>(null) }
     var marker by remember(view) { mutableStateOf<Marker?>(null) }

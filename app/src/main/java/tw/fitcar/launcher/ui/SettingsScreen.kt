@@ -99,6 +99,10 @@ class SettingsActions(
     val setSpeedAlert: ((Int) -> Unit)? = null,
     val setStartOnBoot: ((Boolean) -> Unit)? = null,
     val openTestTab: ((Int) -> Unit)? = null,
+    /** 0.4.41：儲存 3 組自訂常用目的地（null = 不提供此設定）。 */
+    val saveFavorites: ((List<tw.fitcar.launcher.nav.FavoritePlace?>) -> Unit)? = null,
+    /** 0.4.41：睡眠／勿擾分鐘數（0 = 關閉）。 */
+    val setSleepMinutes: ((Int) -> Unit)? = null,
 )
 
 /**
@@ -345,6 +349,17 @@ private fun DisplaySection(data: SettingsData, actions: SettingsActions) {
         data.currentBrightness?.let { Hint("目前系統亮度約 $it%", size = 14) }
     }
     DesktopDimSettings()
+    actions.setSleepMinutes?.let { setSleep ->
+        Section("睡眠／勿擾") {
+            Hint("停車（GPS 未達行車速度）且這段時間沒有觸控，桌面換成低亮度大時鐘，並暫停地圖與能量柱。點一下螢幕或開始行車就喚醒。只調本桌面視窗亮度，不寫系統背光。快速設定（狀態列往下拉）也可以立即進入。", size = 14)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                tw.fitcar.launcher.system.SleepPolicy.CHOICES.forEach { m ->
+                    val label = tw.fitcar.launcher.system.SleepPolicy.label(m)
+                    if (data.state.sleepMinutes == m) PrimaryButton(label, {}) else SecondaryButton(label, { setSleep(m) })
+                }
+            }
+        }
+    }
     Section("自動排程") {
         ToggleRow("亮度自動排程", "依下列時段調整系統背光", d.autoSchedule) { v -> actions.updateDisplay { it.copy(autoSchedule = v) } }
         ToggleRow("日夜主題自動切換", "夜間時段使用夜間配色", d.autoTheme) { v -> actions.updateDisplay { it.copy(autoTheme = v) } }
@@ -533,6 +548,24 @@ private fun NavSection(data: SettingsData, actions: SettingsActions) {
             PrimaryButton("儲存", { save(home, work) })
         }
     }
+    actions.saveFavorites?.let { save ->
+        Section("常用目的地（另外 3 組）") {
+            Hint("回家／去公司之外，再存 3 個常去的地方；主畫面地圖下方「更多」裡一鍵導航，流程與回家／去公司相同。只存在車機。名稱最多 ${tw.fitcar.launcher.nav.FavoritePlaces.LABEL_MAX} 字；地址清空即刪除該格。", size = 14)
+            val saved = data.state.favorites
+            val labels = remember(saved) { androidx.compose.runtime.mutableStateListOf(*Array(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { saved.getOrNull(it)?.label.orEmpty() }) }
+            val addresses = remember(saved) { androidx.compose.runtime.mutableStateListOf(*Array(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { saved.getOrNull(it)?.address.orEmpty() }) }
+            repeat(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { i ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(labels[i], { labels[i] = it.take(tw.fitcar.launcher.nav.FavoritePlaces.LABEL_MAX) }, Modifier.weight(1f),
+                        label = { Text("名稱 ${i + 1}") }, singleLine = true)
+                    OutlinedTextField(addresses[i], { addresses[i] = it }, Modifier.weight(2.4f), label = { Text("地址 ${i + 1}") }, singleLine = true)
+                }
+            }
+            PrimaryButton("儲存目的地", {
+                save(List(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { i -> tw.fitcar.launcher.nav.FavoritePlaces.clean(labels[i], addresses[i], i) })
+            })
+        }
+    }
     actions.setSpeedAlert?.let { setAlert ->
         val kmh = data.state.speedAlertKmh
         Section("自訂超速提醒") {
@@ -547,7 +580,8 @@ private fun NavSection(data: SettingsData, actions: SettingsActions) {
     Section("本次行程") {
         val trip by tw.fitcar.launcher.system.TripMeter.state.collectAsState()
         Text(tw.fitcar.launcher.system.Trip.format(trip), color = p.text, fontSize = 18.sp)
-        Hint("以 GPS 估算行駛里程與時間，只存在記憶體；停車超過 30 分鐘後再出發會自動重新計算。主畫面地圖上方在里程超過 0.1 km 後顯示。", size = 14)
+        tw.fitcar.launcher.system.Trip.averageKmh(trip)?.let { Text("平均 %.0f km/h · 最高 %.0f km/h".format(it, trip.maxKmh), color = p.textSoft, fontSize = 16.sp) }
+        Hint("以 GPS 估算行駛里程、時間與車速，只存在記憶體；停車超過 30 分鐘後再出發會自動重新計算。主畫面狀態列在里程超過 0.1 km 後顯示，點一下看明細。", size = 14)
         SecondaryButton("歸零", { tw.fitcar.launcher.system.TripMeter.reset() })
     }
     SplitArrangementSettings()
@@ -696,6 +730,7 @@ internal fun AboutSection(data: SettingsData) {
             android.os.Build.VERSION.SDK_INT, android.os.Build.VERSION.RELEASE), size = 14)
         val text = ink
         Hint("最近改版", size = 18, color = text)
+        Hint("• 0.4.41：主畫面更順（GPS／播放更新不再整頁重組、地圖最高 30 FPS、開啟與喚醒時延後次要工作）；卡片、狀態列、音樂卡與所有 App 圖示改版；新增本次行程小卡、3 組常用目的地、睡眠／勿擾、快速設定抽屜。", size = 16)
         Hint("• 0.4.35：Shizuku 一鍵授權、可停用／還原原廠桌面；修正冷開機可能沒開到桌面、喚醒時把導航拉走。", size = 16)
         Hint("• 0.4.34：設定改為「日常／初次設定／維護／診斷」四群 11 類；主畫面音量改為說明與原廠入口，不再送出音量指令。", size = 16)
         Hint("• 0.4.31：設定返回時保留分類與捲動、狀態字在所有風格清楚、音量檢測以聽感判定、原廠 DSP 入口先檢查是否可開啟。", size = 16)

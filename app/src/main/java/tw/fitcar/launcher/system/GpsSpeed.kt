@@ -24,7 +24,12 @@ data class GpsState(
     val fixElapsed: Long = 0L,
     /** GPS 行進方向（度，0＝北）；只在移動中可信，顯示前用 Compass.heading 過濾。 */
     val bearing: Float? = null,
+    val stoppedSinceElapsed: Long? = null,
 ) {
+    /** GPS 只能估計靜止，不能判定排檔已在 P。定位過期或不可靠時不開放停車功能。 */
+    fun allowsStationaryFeatures(now: Long = SystemClock.elapsedRealtime(), minimumMs: Long = StationaryGuard.MIN_STOP_MS): Boolean =
+        StationaryGuard.allows(stoppedSinceElapsed, fixElapsed, now, permission && providerEnabled, minimumMs)
+
     fun hasRecentPosition(now: Long = SystemClock.elapsedRealtime()): Boolean =
         permission && providerEnabled && latitude != null && longitude != null &&
             fixElapsed > 0 && now - fixElapsed in 0 until 10_000
@@ -42,8 +47,15 @@ object GpsSpeed {
 
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            _state.value = _state.value.copy(
+            val previous = _state.value
+            val fix = location.elapsedRealtimeNanos / 1_000_000L
+            val speed = if (location.hasSpeed()) location.speed * 3.6f else null
+            val accuracy = if (location.hasAccuracy()) location.accuracy else null
+            _state.value = previous.copy(
                 providerEnabled = true,
+                stoppedSinceElapsed = StationaryGuard.updateSince(
+                    previous.stoppedSinceElapsed, previous.fixElapsed, fix, speed, accuracy
+                ),
                 latitude = location.latitude,
                 longitude = location.longitude,
                 speedKmh = if (location.hasSpeed()) location.speed * 3.6f else null,
@@ -57,7 +69,7 @@ object GpsSpeed {
                 location.elapsedRealtimeNanos / 1_000_000L)
         }
         override fun onProviderEnabled(provider: String) { _state.value = _state.value.copy(providerEnabled = true) }
-        override fun onProviderDisabled(provider: String) { _state.value = _state.value.copy(providerEnabled = false, speedKmh = null) }
+        override fun onProviderDisabled(provider: String) { _state.value = _state.value.copy(providerEnabled = false, speedKmh = null, stoppedSinceElapsed = null) }
         @Deprecated("Android 10 以下仍會呼叫")
         @Suppress("OVERRIDE_DEPRECATION")
         override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
@@ -73,6 +85,7 @@ object GpsSpeed {
         val lm = manager ?: (ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager).also { manager = it }
         val enabled = try { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (e: Exception) { false }
         _state.value = _state.value.copy(permission = granted, providerEnabled = enabled)
+        if (!granted || !enabled) _state.value = _state.value.copy(stoppedSinceElapsed = null)
         if (!granted || running) return
         try {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper())
@@ -86,6 +99,7 @@ object GpsSpeed {
         if (running) {
             manager?.removeUpdates(listener)
             running = false
+            _state.value = _state.value.copy(stoppedSinceElapsed = null)
         }
     }
 }

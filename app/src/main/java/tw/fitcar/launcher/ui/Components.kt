@@ -92,12 +92,13 @@ fun FitCard(
     val effectiveOpacity = effectiveCardOpacity(LocalThemeAppearance.current.clarity.alpha)
     val wallpaperOpacity = effectiveCardOpacity(.96f)
     val actualOpacity = if (backgroundContent != null) 1f else if (LocalFullThemeActive.current) effectiveOpacity else if (LocalWallpaperActive.current) wallpaperOpacity else 1f
-    val shape = if (p.artworkStyle == VisualStyle.MECHA) androidx.compose.foundation.shape.CutCornerShape(12.dp) else RadiusLg
-    val frame = modifier.clip(shape)
+    val mecha = p.artworkStyle == VisualStyle.MECHA
+    val shape = if (mecha) androidx.compose.foundation.shape.CutCornerShape(12.dp) else RadiusLg
+    // 0.4.41：日間不透明卡片加柔和陰影；底色上亮下原色、上緣亮邊。機甲維持原本的切角與飾條。
+    val frame = modifier.softShadow(p, shape, actualOpacity).clip(shape)
          .semantics { this[CardOpacityKey] = actualOpacity }
-        .background(p.surface.copy(alpha = actualOpacity))
-        .border(1.dp, p.line, shape)
-        .then(if (p.artworkStyle == VisualStyle.MECHA) Modifier.mechaTrim(p.line) else Modifier)
+        .then(if (mecha) Modifier.background(p.surface.copy(alpha = actualOpacity)).border(1.dp, p.line, shape).mechaTrim(p.line)
+            else Modifier.background(p.cardBrush(actualOpacity)).border(1.dp, p.cardEdge(), shape))
     if (backgroundContent == null) Column(frame.padding(padding), content = content)
     else Box(frame) {
         backgroundContent()

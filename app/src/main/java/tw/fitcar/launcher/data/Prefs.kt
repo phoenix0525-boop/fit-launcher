@@ -40,6 +40,10 @@ data class LauncherState(
     /** 自訂超速提醒門檻（km/h），0 = 關閉。只比對 GPS 車速。 */
     val speedAlertKmh: Int = 0,
     val startOnBoot: Boolean = false,
+    /** 0.4.41：自訂常用目的地 3 格（null = 空格）。 */
+    val favorites: List<tw.fitcar.launcher.nav.FavoritePlace?> = List(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { null },
+    /** 0.4.41：睡眠／勿擾的停車未操作分鐘數，0 = 關閉（預設）。 */
+    val sleepMinutes: Int = tw.fitcar.launcher.system.SleepPolicy.OFF,
 )
 
 /**
@@ -106,6 +110,12 @@ class Prefs private constructor(context: Context) {
             homeAddress = sp.getString("home_address", null),
             workAddress = sp.getString("work_address", null),
             speedAlertKmh = tw.fitcar.launcher.system.SpeedAlert.clampThreshold(sp.getInt("speed_alert_kmh", 0)),
+            favorites = tw.fitcar.launcher.nav.FavoritePlaces.normalize(List(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { i ->
+                tw.fitcar.launcher.nav.FavoritePlaces.clean(
+                    sp.getString(tw.fitcar.launcher.nav.FavoritePlaces.labelKey(i), null),
+                    sp.getString(tw.fitcar.launcher.nav.FavoritePlaces.addressKey(i), null), i)
+            }),
+            sleepMinutes = tw.fitcar.launcher.system.SleepPolicy.clamp(sp.getInt("sleep_minutes", 0)),
         )
     }
 
@@ -138,6 +148,11 @@ class Prefs private constructor(context: Context) {
             putOrRemove("home_address", s.homeAddress)
             putOrRemove("work_address", s.workAddress)
             putInt("speed_alert_kmh", tw.fitcar.launcher.system.SpeedAlert.clampThreshold(s.speedAlertKmh))
+            tw.fitcar.launcher.nav.FavoritePlaces.normalize(s.favorites).forEachIndexed { i, f ->
+                putOrRemove(tw.fitcar.launcher.nav.FavoritePlaces.labelKey(i), f?.label)
+                putOrRemove(tw.fitcar.launcher.nav.FavoritePlaces.addressKey(i), f?.address)
+            }
+            putInt("sleep_minutes", tw.fitcar.launcher.system.SleepPolicy.clamp(s.sleepMinutes))
         }.apply()
     }
 

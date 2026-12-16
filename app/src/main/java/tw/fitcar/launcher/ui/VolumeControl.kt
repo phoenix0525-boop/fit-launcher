@@ -23,28 +23,35 @@ import tw.fitcar.launcher.system.VolumeGuidance
  */
 @Composable
 internal fun VolumeControl(size: androidx.compose.ui.unit.Dp = 48.dp) {
-    val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     val p = LocalPalette.current
     IconButton(onClick = { open = true }, modifier = Modifier.size(size)
         .semantics { contentDescription = VolumeGuidance.BUTTON_DESCRIPTION }) {
         GlyphIcon(Glyph.VOLUME, size = (size.value * 0.5f).dp, tint = p.text)
     }
-    if (open) AlertDialog(
-        onDismissRequest = { open = false }, containerColor = p.surface,
+    if (open) VolumeGuidanceDialog { open = false }
+}
+
+/** 音量說明對話框；主畫面音量鍵與 0.4.41 快速設定抽屜共用。 */
+@Composable
+internal fun VolumeGuidanceDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val p = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = p.surface,
         title = { Text(VolumeGuidance.TITLE, color = p.text) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VolumeGuidance.WAYS.forEach { Hint("• $it", size = 18, essential = true) }
                 SecondaryButton(VolumeGuidance.FACTORY_EQ, {
                     OemIntegrationProbe.openFactoryApp(context)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-                        ?: run { open = false }
+                        ?: run { onDismiss() }
                 }, Modifier.fillMaxWidth())
-                SecondaryButton(VolumeGuidance.SYSTEM_PANEL, { if (openSystemVolume(context)) open = false }, Modifier.fillMaxWidth())
+                SecondaryButton(VolumeGuidance.SYSTEM_PANEL, { if (openSystemVolume(context)) onDismiss() }, Modifier.fillMaxWidth())
                 Hint(VolumeGuidance.NOTE, size = 14, essential = true)
             }
         },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("關閉") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("關閉") } },
     )
 }
 

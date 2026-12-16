@@ -22,6 +22,16 @@ class SettingsBackupTest {
         assertEquals(emptyMap<String,Any>(),SettingsBackup.decode("{\"schemaVersion\":1,\"groups\":{\"fit_launcher\":{}}}").groups["fit_launcher"])
         assertTrue(runCatching { SettingsBackup.decode("{\"schemaVersion\":1,\"groups\":{}}") }.isFailure)
     }
+    @Test fun favoritesAndSleepRoundTripWithLimits() {
+        val m = mapOf("fit_launcher" to mapOf<String, Any>("fav_1_label" to "岳父母家", "fav_1_address" to "台北市信義路1號", "fav_3_address" to "高雄市", "sleep_minutes" to 10))
+        assertEquals(m, SettingsBackup.decode(SettingsBackup.encode(m, "0.4.41", "now")).groups)
+        listOf("{\"schemaVersion\":1,\"groups\":{\"fit_launcher\":{\"sleep_minutes\":7}}}",
+            "{\"schemaVersion\":1,\"groups\":{\"fit_launcher\":{\"fav_1_address\":3}}}").forEach {
+            assertTrue(it, runCatching { SettingsBackup.decode(it) }.isFailure)
+        }
+        // 第 4 組不在白名單，不匯出
+        assertFalse(SettingsBackup.encode(mapOf("fit_launcher" to mapOf<String, Any>("fav_4_address" to "x", "sleep_minutes" to 0)), "t", "now").contains("fav_4"))
+    }
     @Test fun legacySchemaZeroCompatible() {
         assertEquals(sample, SettingsBackup.decode(SettingsBackup.encode(sample, "old", "now").replace("\"schemaVersion\":1", "\"schemaVersion\":0")).groups)
     }

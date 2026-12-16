@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,7 +91,7 @@ private data class SpectrumFrame(
 )
 
 @Composable
-private fun rememberSpectrumFrame(isPlaying: Boolean, permissionGranted: Boolean, homeVisible: Boolean): SpectrumFrame {
+private fun rememberSpectrumFrame(isPlaying: Boolean, permissionGranted: Boolean, homeVisible: Boolean): State<SpectrumFrame> {
     val lifecycleOwner = LocalLifecycleOwner.current
     var resumed by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     DisposableEffect(lifecycleOwner) {
@@ -102,7 +104,9 @@ private fun rememberSpectrumFrame(isPlaying: Boolean, permissionGranted: Boolean
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var frame by remember { mutableStateOf(SpectrumFrame()) }
+    // 0.4.41：回傳 State，30 FPS 的頻譜只在 Canvas 繪製階段讀取，不讓整個區塊每秒重組 30 次
+    val frameState = remember { mutableStateOf(SpectrumFrame()) }
+    var frame by frameState
     LaunchedEffect(isPlaying, permissionGranted, resumed, homeVisible) {
         if (!MechaEnergyFrameGate.shouldAnimate(isPlaying, resumed && homeVisible)) {
             frame = SpectrumFrame(status = SpectrumStatus.PAUSED)
@@ -146,11 +150,11 @@ private fun rememberSpectrumFrame(isPlaying: Boolean, permissionGranted: Boolean
             }
         }
     }
-    return frame
+    return frameState
 }
 
 @Composable
-internal fun MechaEnergyBars(media: MediaUiState, status: String) {
+internal fun MechaEnergyBars(media: MediaUiState, statusText: String) {
     val palette = LocalPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
     var permissionGranted by remember {
@@ -159,13 +163,11 @@ internal fun MechaEnergyBars(media: MediaUiState, status: String) {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         permissionGranted = it
     }
-    val spectrum = rememberSpectrumFrame(media.isPlaying, permissionGranted, LocalHomeVisible.current)
-    val visibleLevels = SpectrumDisplayPolicy.levels(
-        media.isPlaying,
-        spectrum.status == SpectrumStatus.ACTIVE,
-        spectrum.levels,
-    )
-    val spectrumLabel = when (spectrum.status) {
+    val spectrumState = rememberSpectrumFrame(media.isPlaying, permissionGranted, LocalHomeVisible.current)
+    // 文字與按鈕只跟著狀態（播放中／需權限／不支援／暫停）改變才重組
+    val status by remember(spectrumState) { derivedStateOf { spectrumState.value.status } }
+    val isPlaying = media.isPlaying
+    val spectrumLabel = when (status) {
         SpectrumStatus.ACTIVE -> "真實 FFT，播放中"
         SpectrumStatus.PERMISSION_REQUIRED -> "需要音訊權限才能同步節奏"
         SpectrumStatus.UNAVAILABLE -> "此播放器或車機未提供可讀取的頻譜，靜態待命"
@@ -178,12 +180,14 @@ internal fun MechaEnergyBars(media: MediaUiState, status: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Hint(status, size = 14, essential = true)
+        Hint(statusText, size = 14, essential = true)
         Hint(spectrumLabel, size = 14, essential = true)
-        if (spectrum.status == SpectrumStatus.PERMISSION_REQUIRED) {
+        if (status == SpectrumStatus.PERMISSION_REQUIRED) {
             SecondaryButton("允許音訊頻譜", { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) })
         }
         Canvas(Modifier.width(220.dp).height(92.dp).padding(vertical = 4.dp)) {
+            val spectrum = spectrumState.value
+            val visibleLevels = SpectrumDisplayPolicy.levels(isPlaying, spectrum.status == SpectrumStatus.ACTIVE, spectrum.levels)
             val count = visibleLevels.size
             val gap = 5.dp.toPx()
             val barWidth = (size.width - gap * (count - 1)) / count

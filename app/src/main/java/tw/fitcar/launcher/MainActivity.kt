@@ -14,6 +14,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.net.Uri
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -45,6 +47,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import tw.fitcar.launcher.check.AutoChecks
 import tw.fitcar.launcher.check.CheckStore
 import tw.fitcar.launcher.check.Fix
@@ -99,6 +103,13 @@ class MainActivity : ComponentActivity() {
     private val settingsNav = tw.fitcar.launcher.ui.SettingsNavState()
     /** 「所有 App」上方的系統小工具；必須在 onCreate 前註冊 Activity 結果。 */
     private val widgets = tw.fitcar.launcher.ui.DesktopWidgets(this)
+
+    /** 0.4.41 睡眠／勿擾：最後一次觸控或按鍵的時間（不是 Compose 狀態，避免每次觸控都重組）。 */
+    private var lastInteraction = SystemClock.elapsedRealtime()
+    private var sleeping by mutableStateOf(false)
+    /** 喚醒用的那一次觸控整段吃掉（按下到放開），不讓它點到睡眠畫面底下的按鈕。 */
+    private var swallowWakeGesture = false
+    private var deferredStartup: kotlinx.coroutines.Job? = null
 
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
@@ -210,14 +221,37 @@ class MainActivity : ComponentActivity() {
         // 回到桌面時直接重新套用桌面調暗；不依賴暫停期間是否剛好發生過重組（避免導航王返回後不再調暗）
         applyDesktopDim()
         resumeTick++
+        // 回到桌面就算一次操作；睡眠畫面不會在剛返回時馬上出現
+        lastInteraction = SystemClock.elapsedRealtime()
+        sleeping = false
+        // 第一個畫面需要的：App 清單（背景載入）、播放資訊、GPS、狀態列
         AppCatalog.start(this)
         MediaRepository.refresh(this)
         GpsSpeed.start(this)
         SystemStatusMonitor.start(this)
-        tw.fitcar.launcher.weather.WeatherRepository.refresh(this)
-        CheckStore.load(this)
         MediaListenerService.rescanNavigation()
-        tw.fitcar.launcher.system.SecureSettingsHeal.ensureAccessibility(this)
+        // 只延後次要工作；導航提示優先恢復。
+        deferredStartup?.cancel()
+        deferredStartup = lifecycleScope.launch {
+            delay(tw.fitcar.launcher.system.StartupTiming.DEFERRED_MS)
+            if (!activityResumed) return@launch
+            tw.fitcar.launcher.weather.WeatherRepository.refresh(this@MainActivity)
+            CheckStore.load(this@MainActivity)
+            tw.fitcar.launcher.system.SecureSettingsHeal.ensureAccessibility(this@MainActivity)
+        }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        lastInteraction = SystemClock.elapsedRealtime()
+        if (sleeping && ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            sleeping = false
+            swallowWakeGesture = true
+        }
+        if (swallowWakeGesture) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) swallowWakeGesture = false
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -240,13 +274,19 @@ class MainActivity : ComponentActivity() {
     private fun applyDesktopDim() {
         val opts = tw.fitcar.launcher.ui.DesktopDimStore.state.value
         val night = tw.fitcar.launcher.system.DesktopDimming.night(prefs.state.value.display, BrightnessController.nowMinutes())
-        val value = tw.fitcar.launcher.system.DesktopDimming.window(activityResumed, opts.auto, tw.fitcar.launcher.ui.DesktopDimStore.manual.value, night, opts.percent)
+        val dimmed = tw.fitcar.launcher.system.DesktopDimming.window(activityResumed, opts.auto, tw.fitcar.launcher.ui.DesktopDimStore.manual.value, night, opts.percent)
+        // 睡眠中只調低本視窗亮度，不寫系統亮度；喚醒後回到原本的桌面調暗結果
+        val value = if (sleeping && activityResumed) tw.fitcar.launcher.system.SleepPolicy.WINDOW_BRIGHTNESS else dimmed
         window.attributes = window.attributes.apply { screenBrightness = value }
-        tw.fitcar.launcher.ui.DesktopDimStore.active.value = value >= 0f
+        tw.fitcar.launcher.ui.DesktopDimStore.active.value = dimmed >= 0f
     }
 
     override fun onPause() {
         activityResumed=false
+        deferredStartup?.cancel()
+        deferredStartup = null
+        swallowWakeGesture = false
+        sleeping=false
         tw.fitcar.launcher.ui.DesktopDimStore.active.value=false
         window.attributes=window.attributes.apply { screenBrightness=-1f }
         super.onPause()
@@ -277,6 +317,8 @@ class MainActivity : ComponentActivity() {
     /** 實機檢測的按鍵測試：使用公開 Activity 回呼記錄後照常交給系統處理。 */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         KeyLog.onKey(event)
+        lastInteraction = SystemClock.elapsedRealtime()
+        if (sleeping) sleeping = false
         return super.onKeyDown(keyCode, event)
     }
 
@@ -418,8 +460,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Root() {
         val state by prefs.state.collectAsState()
-        val media by MediaRepository.state.collectAsState()
-        val gps by GpsSpeed.state.collectAsState()
+        // 0.4.41：播放資訊與 GPS 不在這一層讀取。每秒的 GPS／播放更新只重組用到它們的區塊（HomeHost、睡眠判斷），
+        // 不再讓整個桌面、覆蓋畫面與設定頁跟著重組。
         val tick = resumeTick
 
         // 每 30 秒重新計算日／夜主題（跨日與系統時間變更都會反映）
@@ -434,7 +476,7 @@ class MainActivity : ComponentActivity() {
             previousDimNight=dimNight
         }
         val dimValue=tw.fitcar.launcher.system.DesktopDimming.window(activityResumed,dim.auto,manualDim,dimNight,dim.percent)
-        LaunchedEffect(dimValue, activityResumed) { applyDesktopDim() }
+        LaunchedEffect(dimValue, activityResumed, sleeping) { applyDesktopDim() }
         val palette = paletteFor(Schedule.themeFor(state.display, minute), tw.fitcar.launcher.ui.AccentTheme.fromId(state.accentTheme), tw.fitcar.launcher.ui.VisualStyle.fromId(state.visualStyle))
         LaunchedEffect(palette) {
             window.statusBarColor = palette.bg.toArgb()
@@ -520,6 +562,20 @@ class MainActivity : ComponentActivity() {
                 requestLocation = { locationRequest?.invoke() },
                 goHome = { handleNav(NavLauncher.openPlace(this@MainActivity, prefs.state.value.homeAddress)) },
                 goWork = { handleNav(NavLauncher.openPlace(this@MainActivity, prefs.state.value.workAddress)) },
+                goPlace = { address -> handleNav(NavLauncher.openPlace(this@MainActivity, address)) },
+                setBrightness = { v ->
+                    if (!BrightnessController.canWrite(this@MainActivity)) {
+                        toast("請先允許修改系統設定，才能在這裡調整背光。")
+                        safeStart(BrightnessController.permissionIntent(this@MainActivity), "車機沒有提供修改系統設定頁")
+                    } else {
+                        val value = Schedule.clampBrightness(v)
+                        prefs.update { st -> st.copy(display = st.display.copy(manualBrightness = value), manualOverride = true) }
+                        BrightnessController.apply(this@MainActivity, value, smooth = false)
+                        BrightnessController.scheduleNext(this@MainActivity)
+                    }
+                },
+                openSystemSettings = { safeStart(Intent(Settings.ACTION_SETTINGS), "無法開啟系統設定") },
+                sleepNow = { if (activityResumed && GpsSpeed.state.value.allowsStationaryFeatures()) sleeping = true },
                 openPlayer = { pkg ->
                     tw.fitcar.launcher.media.MusicAutoResume.manualControl()
                     val intent = packageManager.getLaunchIntentForPackage(pkg)
@@ -527,31 +583,17 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }
-        // 最近播放器（跟隨模式才提供快速切換）
-        val recentPlayers = remember(media.packageName, state.mediaMode, tick) {
-            if (state.mediaMode == tw.fitcar.launcher.data.MediaMode.FIXED) emptyList()
-            else MediaRepository.recentPlayers(this).mapNotNull { pkg ->
-                runCatching { pkg to packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
-            }
-        }
         FitTheme(palette) {
             tw.fitcar.launcher.ui.AutoUpdateNotice()
             Box(Modifier.fillMaxSize()) {
                 val overlayOpen = screen != Screen.Home
+                // 睡眠判斷：自己讀 GPS，只有這個小區塊每秒重組
+                SleepController(state.sleepMinutes, homeVisible = !overlayOpen)
                 // 主畫面常駐：切到設定／所有 App 時不銷毀地圖與播放卡，返回時不必重新載入
-                Box(if (overlayOpen) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-                    CompositionLocalProvider(tw.fitcar.launcher.ui.LocalHomeVisible provides !overlayOpen) {
-                    HomeScreen(
-                        nav = nav,
-                        navModeLabel = if (state.navOpenMode == tw.fitcar.launcher.data.NavOpenMode.SPLIT_FIRST) "分割畫面優先" else "全螢幕",
-                        splitResult = state.lastSplitResult,
-                        music = music, shield = shield, media = media, gps = gps, slots = slots,
-                        actions = homeActions,
-                        recentPlayers = recentPlayers,
-                        hasHome = state.homeAddress != null,
-                        hasWork = state.workAddress != null,
-                        speedAlertKmh = state.speedAlertKmh,
-                    )
+                Box(if (overlayOpen || sleeping) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+                    // 睡眠中也視為「看不到主畫面」：地圖暫停繪製、能量柱停止
+                    CompositionLocalProvider(tw.fitcar.launcher.ui.LocalHomeVisible provides (!overlayOpen && !sleeping)) {
+                    HomeHost(state, nav, music, shield, slots, homeActions, tick)
                     }
                 }
                 AnimatedContent(
@@ -566,7 +608,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                 when (val s = target) {
                     Screen.Home -> Unit
-                    Screen.AllApps -> CompositionLocalProvider(tw.fitcar.launcher.ui.LocalDriving provides tw.fitcar.launcher.ui.rememberDriving(gps)) {
+                    Screen.AllApps -> CompositionLocalProvider(tw.fitcar.launcher.ui.LocalDriving provides rememberDrivingFromGps()) {
                         // 最近使用只存在車機；行車中自動隱藏搜尋框
                         val recentApps = if (AppGridPolicy.ALL_APPS.showRecent) remember(tick, screen, apps) {
                             // 自己的紀錄在前；已允許使用情況存取時以系統紀錄補足（只讀、只存在車機）
@@ -673,6 +715,8 @@ class MainActivity : ComponentActivity() {
                         initialTab = checkerInitialTab,
                     )
                     Screen.Settings -> {
+                        val media by MediaRepository.state.collectAsState()
+                        val gps = GpsSpeed.state.value
                         val data = remember(tick, state, media.permissionGranted) {
                             SettingsData(
                                 state = state, nav = nav, music = music, shield = shield,
@@ -740,6 +784,11 @@ class MainActivity : ComponentActivity() {
                                 },
                                 openChecker = { checkerInitialTab = 0; screen = Screen.Checker },
                                 openTestTab = { target -> checkerInitialTab = target; screen = Screen.Checker },
+                                saveFavorites = { list ->
+                                    prefs.update { st -> st.copy(favorites = tw.fitcar.launcher.nav.FavoritePlaces.normalize(list)) }
+                                    Toast.makeText(this@MainActivity, "已儲存常用目的地", Toast.LENGTH_SHORT).show()
+                                },
+                                setSleepMinutes = { m -> prefs.update { st -> st.copy(sleepMinutes = tw.fitcar.launcher.system.SleepPolicy.clamp(m)) } },
                                 savePlaces = { home, work ->
                                     prefs.update { st -> st.copy(homeAddress = tw.fitcar.launcher.nav.Places.clean(home), workAddress = tw.fitcar.launcher.nav.Places.clean(work)) }
                                     Toast.makeText(this@MainActivity, "已儲存常用地點", Toast.LENGTH_SHORT).show()
@@ -778,6 +827,85 @@ class MainActivity : ComponentActivity() {
                         onDismiss = { editing = null },
                     )
                 }
+                if (sleeping) tw.fitcar.launcher.ui.SleepScreen()
+            }
+        }
+    }
+
+    /** 桌面主畫面：播放資訊與 GPS 在這裡讀取，更新時不會讓 Root 與覆蓋畫面重組。 */
+    @Composable
+    private fun HomeHost(
+        state: tw.fitcar.launcher.data.LauncherState,
+        nav: AppEntry?, music: AppEntry?, shield: AppEntry?,
+        slots: List<SlotView>, actions: HomeActions, tick: Int,
+    ) {
+        val media by MediaRepository.state.collectAsState()
+        val gps by GpsSpeed.state.collectAsState()
+        var stationaryClock by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+        LaunchedEffect(gps.stoppedSinceElapsed, gps.fixElapsed) {
+            val fix = gps.fixElapsed
+            if (gps.stoppedSinceElapsed != null && fix > 0L) {
+                delay((fix + tw.fitcar.launcher.system.StationaryGuard.MAX_FIX_AGE_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+                stationaryClock = SystemClock.elapsedRealtime()
+            }
+        }
+        // 最近播放器（跟隨模式才提供快速切換）
+        val recentPlayers = remember(media.packageName, state.mediaMode, tick) {
+            if (state.mediaMode == tw.fitcar.launcher.data.MediaMode.FIXED) emptyList()
+            else MediaRepository.recentPlayers(this).mapNotNull { pkg ->
+                runCatching { pkg to packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
+            }
+        }
+        val favorites = remember(state.favorites) { tw.fitcar.launcher.nav.FavoritePlaces.present(state.favorites) }
+        HomeScreen(
+            nav = nav,
+            navModeLabel = if (state.navOpenMode == tw.fitcar.launcher.data.NavOpenMode.SPLIT_FIRST) "分割畫面優先" else "全螢幕",
+            splitResult = state.lastSplitResult,
+            music = music, shield = shield, media = media, gps = gps, slots = slots,
+            actions = actions,
+            recentPlayers = recentPlayers,
+            hasHome = state.homeAddress != null,
+            hasWork = state.workAddress != null,
+            speedAlertKmh = state.speedAlertKmh,
+            favorites = favorites,
+            stationaryActionsAllowed = activityResumed && gps.allowsStationaryFeatures(
+                now = maxOf(stationaryClock, SystemClock.elapsedRealtime())
+            ),
+            stationaryActionsAllowedNow = { activityResumed && GpsSpeed.state.value.allowsStationaryFeatures() },
+        )
+    }
+
+    @Composable
+    private fun rememberDrivingFromGps(): Boolean {
+        val gps by GpsSpeed.state.collectAsState()
+        return tw.fitcar.launcher.ui.rememberDriving(gps)
+    }
+
+    /**
+     * 睡眠／勿擾判斷：每 10 秒檢查一次「停車且 N 分鐘未操作」；開始行車就自動喚醒。
+     * 設定為關閉時不啟動任何計時。
+     */
+    @Composable
+    private fun SleepController(minutes: Int, homeVisible: Boolean) {
+        val gps by GpsSpeed.state.collectAsState()
+        val policy = tw.fitcar.launcher.system.SleepPolicy
+        // GPS 車速與靜止時間僅為保守條件，不代表已進 P 檔。
+        if (minutes > policy.OFF || sleeping) LaunchedEffect(minutes, homeVisible, activityResumed, sleeping, gps) {
+            while (activityResumed && homeVisible) {
+                val now = SystemClock.elapsedRealtime()
+                val fix = GpsSpeed.state.value
+                if (policy.shouldWake(sleeping, fix.allowsStationaryFeatures(now))) {
+                    sleeping = false
+                    lastInteraction = now
+                    break
+                }
+                val requiredStopMs = minutes * 60_000L
+                if (!sleeping && policy.shouldSleep(minutes, now - lastInteraction,
+                        fix.allowsStationaryFeatures(now, requiredStopMs), homeVisible, activityResumed)) {
+                    sleeping = true
+                    break
+                }
+                delay(if (sleeping) 500L else 1_000L)
             }
         }
     }

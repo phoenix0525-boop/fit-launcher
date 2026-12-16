@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -97,6 +99,13 @@ class HomeActions(
     /** 狀態列「目前位置」在未授權時可直接請求定位。 */
     val requestLocation: (() -> Unit)? = null,
     val openKingNav: (() -> Unit)? = null,
+    /** 0.4.41：自訂常用目的地，地址交給與回家／公司相同的導航流程。 */
+    val goPlace: ((String) -> Unit)? = null,
+    /** 0.4.41 快速設定：設定系統背光（百分比）；null = 不顯示背光滑桿。 */
+    val setBrightness: ((Int) -> Unit)? = null,
+    val openSystemSettings: (() -> Unit)? = null,
+    /** 0.4.41：立即進入睡眠畫面。 */
+    val sleepNow: (() -> Unit)? = null,
 )
 
 @Composable
@@ -121,9 +130,19 @@ fun HomeScreen(
     wallpaperOverride: tw.fitcar.launcher.wallpaper.WallpaperState? = null,
     googleGuidanceOverride: tw.fitcar.launcher.nav.GoogleGuidanceState? = null,
     googleGuidanceNow: Long? = null,
+    /** 0.4.41：自訂常用目的地（只含已填地址的格子），放在「更多」。 */
+    favorites: List<tw.fitcar.launcher.nav.FavoritePlace> = emptyList(),
+    stationaryActionsAllowed: Boolean = false,
+    stationaryActionsAllowedNow: () -> Boolean = { false },
 ) {
     val p = LocalPalette.current
     val driving = rememberDriving(gps)
+    // 0.4.41 快速設定抽屜：從狀態列往下拉開啟；主畫面被蓋住時自動收起
+    var quickOpen by remember { mutableStateOf(false) }
+    val homeVisible = LocalHomeVisible.current
+    val quickAllowed = homeVisible && stationaryActionsAllowed && !driving
+    LaunchedEffect(quickAllowed) { if (!quickAllowed) quickOpen = false }
+    androidx.activity.compose.BackHandler(enabled = quickOpen) { quickOpen = false }
     val context = androidx.compose.ui.platform.LocalContext.current
     val wallpaperStore = remember(context) { tw.fitcar.launcher.wallpaper.WallpaperRepository.get(context) }
     val wallpaperState by wallpaperStore.state.collectAsState()
@@ -141,10 +160,10 @@ fun HomeScreen(
         CompositionLocalProvider(LocalLayoutSpec provides spec, LocalDriving provides driving,
             LocalMapControls provides mapControls, LocalWallpaperActive provides wallpaper.visible, LocalFullThemeActive provides (p.characterArt && p.artworkStyle != VisualStyle.MECHA && LocalThemeAppearance.current.fullTheme), LocalPalette provides contentPalette) {
             Column(Modifier.fillMaxSize().padding(spec.outerDp.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
-                StatusBar(shield, gps, actions, speedAlertKmh)
+                StatusBar(shield, gps, actions, speedAlertKmh, onPullDown = if (quickAllowed) ({ if (stationaryActionsAllowedNow()) quickOpen = true }) else null)
                 when (spec.arrangement) {
                     HomeArrangement.TWO_COLUMN -> Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(spec.mapWeight).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow)
+                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(spec.mapWeight).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites)
                         Column(Modifier.weight(spec.sideWeight).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                             MusicCard(music, media, actions, recentPlayers, Modifier.fillMaxWidth().weight(if (spec.shortHeight) 1.5f else 2.2f), lyricsContent)
                             ShortcutsCard(slots, actions, Modifier.fillMaxWidth().weight(1f))
@@ -152,13 +171,13 @@ fun HomeScreen(
                     }
                     // 超寬螢幕：三欄，音樂與捷徑各自有完整高度
                     HomeArrangement.THREE_COLUMN -> Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(spec.mapWeight).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow)
+                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(spec.mapWeight).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites)
                         MusicCard(music, media, actions, recentPlayers, Modifier.weight(spec.sideWeight).fillMaxHeight(), lyricsContent)
                         ShortcutsCard(slots, actions, Modifier.weight(spec.sideWeight * 0.8f).fillMaxHeight())
                     }
                     // 直向／正方形：地圖在上，音樂與捷徑並排在下
                     HomeArrangement.STACKED -> {
-                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.fillMaxWidth().weight(spec.mapWeight), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow)
+                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.fillMaxWidth().weight(spec.mapWeight), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites)
                         Row(Modifier.fillMaxWidth().weight(spec.sideWeight), horizontalArrangement = Arrangement.spacedBy(gap)) {
                             MusicCard(music, media, actions, recentPlayers, Modifier.weight(1f).fillMaxHeight(), lyricsContent)
                             ShortcutsCard(slots, actions, Modifier.weight(1f).fillMaxHeight())
@@ -166,6 +185,7 @@ fun HomeScreen(
                     }
                 }
             }
+            QuickSettingsDrawer(quickOpen && quickAllowed, { quickOpen = false }, actions, stationaryActionsAllowedNow)
         }
     }
 }
@@ -188,7 +208,9 @@ fun Clock(modifier: Modifier = Modifier, big: Boolean = true) {
     val hasArt = p.characterArt && large
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(if (hasArt) Modifier.weight(1f) else Modifier) {
-            Text(timeFormat.format(date), color = p.text, fontSize = if (large) 40.sp else 30.sp, fontWeight = FontWeight.Medium, lineHeight = if (large) 44.sp else 34.sp, maxLines = 1)
+            // 0.4.41：大時鐘 42 sp（行高不變，狀態列與地圖高度不受影響）、等寬數字（換分鐘時不左右跳動）
+            Text(timeFormat.format(date), color = p.text, fontSize = if (large) 42.sp else 30.sp, fontWeight = FontWeight.Medium, lineHeight = if (large) 44.sp else 34.sp, maxLines = 1,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum", letterSpacing = 0.5.sp))
             Text(dateFormat.format(date), color = p.textSoft, fontSize = if (large) 15.sp else 13.sp, maxLines = 1)
         }
         if (hasArt && LocalThemeAppearance.current.smallArt) ThemeArtwork(
@@ -198,12 +220,27 @@ fun Clock(modifier: Modifier = Modifier, big: Boolean = true) {
 }
 
 @Composable
-internal fun StatusBar(shield: AppEntry?, gps: GpsState, actions: HomeActions, speedAlertKmh: Int = 0) {
+internal fun StatusBar(shield: AppEntry?, gps: GpsState, actions: HomeActions, speedAlertKmh: Int = 0, onPullDown: (() -> Unit)? = null) {
     val p = LocalPalette.current
     val spec = LocalLayoutSpec.current
-    val shape = if (p.artworkStyle == VisualStyle.MECHA) androidx.compose.foundation.shape.CutCornerShape(12.dp) else RadiusLg
+    val mecha = p.artworkStyle == VisualStyle.MECHA
+    val shape = if (mecha) androidx.compose.foundation.shape.CutCornerShape(12.dp) else RadiusLg
+    // 0.4.41：時段色只在跨越時段時改變（狀態值相同不重組）
+    var part by remember { mutableStateOf(tw.fitcar.launcher.system.DayPart.of(tw.fitcar.launcher.system.BrightnessController.nowMinutes())) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000); part = tw.fitcar.launcher.system.DayPart.of(tw.fitcar.launcher.system.BrightnessController.nowMinutes()) } }
+    val pull = if (onPullDown == null) Modifier else Modifier.pointerInput(onPullDown) {
+        var total = 0f
+        detectVerticalDragGestures(
+            onDragStart = { total = 0f },
+            onDragEnd = { if (tw.fitcar.launcher.system.QuickSettingsGesture.opens(total / density)) onPullDown(); total = 0f },
+            onDragCancel = { total = 0f },
+        ) { _, dy -> total += dy }
+    }.pullHandle(p.textSoft.copy(alpha = .45f)).semantics { contentDescription = "狀態列，往下拉開啟快速設定" }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = if (spec.compactChrome) 76.dp else 104.dp).clip(shape).background(p.surface).border(1.dp, p.line, shape)
+        Modifier.fillMaxWidth().heightIn(min = if (spec.compactChrome) 76.dp else 104.dp).softShadow(p, shape).clip(shape)
+            .then(if (mecha) Modifier.background(p.surface).border(1.dp, p.line, shape)
+                else Modifier.background(p.cardBrush(1f)).background(dayPartBrush(part, p.isNight)).border(1.dp, p.cardEdge(), shape))
+            .then(pull)
             .padding(horizontal = if (spec.compactChrome) 12.dp else 18.dp, vertical = if (spec.compactChrome) 6.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (spec.compactChrome) 8.dp else 12.dp),
@@ -217,6 +254,8 @@ internal fun StatusBar(shield: AppEntry?, gps: GpsState, actions: HomeActions, s
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (spec.compactChrome) 8.dp else 12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             if (spec.showLocationCard) CurrentLocationCard(gps, Modifier.weight(1f), actions.requestLocation) else Spacer(Modifier.weight(1f))
             SpeedChip(gps, speedAlertKmh)
+            // 0.4.41：本次行程（GPS 估算）；小螢幕不顯示，改在設定 → 導航查看
+            if (!spec.compactChrome) TripChip()
         }
         WeatherChip()
         actions.voice?.let { SecondaryButton("語音", it) }
@@ -270,7 +309,7 @@ private fun SpeedChip(gps: GpsState, alertKmh: Int) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NavPanel(nav: AppEntry?, gps: GpsState, actions: HomeActions, mapContent: @Composable (GpsState, Modifier) -> Unit, hasHome: Boolean, hasWork: Boolean, modifier: Modifier, notificationAccess: Boolean, guidanceOverride: tw.fitcar.launcher.nav.GoogleGuidanceState?, guidanceNow: Long?) {
+private fun NavPanel(nav: AppEntry?, gps: GpsState, actions: HomeActions, mapContent: @Composable (GpsState, Modifier) -> Unit, hasHome: Boolean, hasWork: Boolean, modifier: Modifier, notificationAccess: Boolean, guidanceOverride: tw.fitcar.launcher.nav.GoogleGuidanceState?, guidanceNow: Long?, favorites: List<tw.fitcar.launcher.nav.FavoritePlace> = emptyList()) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val googleSelected = nav?.component?.packageName == tw.fitcar.launcher.nav.GoogleNavigation.PACKAGE
     CompositionLocalProvider(LocalFullThemeActive provides false, LocalWallpaperActive provides false) {
@@ -326,7 +365,7 @@ private fun NavPanel(nav: AppEntry?, gps: GpsState, actions: HomeActions, mapCon
             if (inline) work?.let { SecondaryButton("去公司", it) }
             Spacer(Modifier.weight(1f))
             UpdateIndicator()
-            MoreToolsButton(if (inline) null else home, if (inline) null else work)
+            MoreToolsButton(if (inline) null else home, if (inline) null else work, favorites, actions.goPlace)
         }
     }
 }
@@ -355,7 +394,8 @@ private fun MapPill(text: String, onClick: () -> Unit) {
 
 /** 不常用的工具集中在「更多」：系統分割、排列、桌面調暗（Google 地圖已移到工具列，與導航王並排）。 */
 @Composable
-private fun MoreToolsButton(goHome: (() -> Unit)? = null, goWork: (() -> Unit)? = null) {
+private fun MoreToolsButton(goHome: (() -> Unit)? = null, goWork: (() -> Unit)? = null,
+    favorites: List<tw.fitcar.launcher.nav.FavoritePlace> = emptyList(), goPlace: ((String) -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     var arrange by remember { mutableStateOf(false) }
     val p = LocalPalette.current
@@ -368,6 +408,8 @@ private fun MoreToolsButton(goHome: (() -> Unit)? = null, goWork: (() -> Unit)? 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 goHome?.let { go -> SecondaryButton("回家", { open = false; go() }, Modifier.fillMaxWidth()) }
                 goWork?.let { go -> SecondaryButton("去公司", { open = false; go() }, Modifier.fillMaxWidth()) }
+                // 0.4.41：自訂常用目的地（設定 → 導航 → 常用目的地）
+                if (goPlace != null) FavoritePlaceButtons(favorites) { f -> open = false; goPlace(f.address) }
                 SystemSplitShortcut()
                 // 先關閉「更多」再開排列指引，不讓對話框一層疊一層
                 SecondaryButton("排列", { open = false; arrange = true }, Modifier.fillMaxWidth())
@@ -566,7 +608,7 @@ private fun MusicCardBody(music: AppEntry?, media: MediaUiState, actions: HomeAc
                     val art = media.art
                     if (art != null && spacious && !lyricsEnabled) {
                         val img = remember(art) { art.asImageBitmap() }
-                        Image(img, null, Modifier.size(88.dp).clip(RadiusMd), contentScale = ContentScale.Crop)
+                        Image(img, null, Modifier.size(96.dp).softShadow(p, RadiusMd).clip(RadiusMd), contentScale = ContentScale.Crop)
                     }
                     if (!compactTitle) Text(media.title ?: "（App 未提供歌名）", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = if (spacious) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 29.sp, modifier = Modifier.fillMaxWidth())
                     if (!lyricsEnabled) Text(listOfNotNull(media.artist, if (spacious && !lyricsEnabled && !driving) media.album else null).joinToString(" · ").ifEmpty { "（App 未提供歌手）" }, color = p.textSoft, fontSize = if (driving) 20.sp else 18.sp, maxLines = if (driving || lyricsEnabled) 1 else 2, overflow = TextOverflow.Ellipsis)
@@ -588,7 +630,7 @@ private fun MusicCardBody(music: AppEntry?, media: MediaUiState, actions: HomeAc
                 ControlButton(Glyph.PREV, prev, actions.previous, ctl)
                 if (media.canSeek) SeekButton("−15", -tw.fitcar.launcher.system.SeekStep.STEP_MS, media, actions, ctl)
                 Box(
-                    Modifier.size(if (roomy) 64.dp else 48.dp).clip(CircleShape).background(p.accent).combinedClickableCompat(onClick = actions.playPause)
+                    Modifier.size(if (roomy) 64.dp else 48.dp).softShadow(p, CircleShape).clip(CircleShape).background(p.accentBrush()).combinedClickableCompat(onClick = actions.playPause)
                         .semantics { contentDescription = "播放／暫停" },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -666,8 +708,9 @@ private fun Progress(media: MediaUiState, actions: HomeActions, compact: Boolean
 @Composable
 private fun SimpleTrack(fraction: Float, modifier: Modifier) {
     val p = LocalPalette.current
-    Box(modifier.height(6.dp).clip(CircleShape).background(p.surfaceMuted)) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(CircleShape).background(p.accent))
+    Box(modifier.height(8.dp).clip(CircleShape).background(p.surfaceMuted)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(CircleShape)
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(p.accent, p.accentStrong))))
     }
 }
 
@@ -714,16 +757,22 @@ private fun ShortcutsCardBody(slots: List<SlotView>, actions: HomeActions, modif
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ShortcutTile(slot: SlotView, index: Int, actions: HomeActions, modifier: Modifier) {
     val p = LocalPalette.current
     BoxWithConstraints(modifier) {
     val iconSize = (maxHeight - 12.dp).coerceIn(24.dp, 52.dp)
+    // 0.4.41：按下時輕微縮小，放開回彈（只影響繪製，不重組）
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val scale = rememberPressScale(interaction)
     Column(
-        Modifier.fillMaxSize().clip(RadiusMd).background(if (slot.isEmpty) p.surfaceStrong.copy(alpha = .6f) else p.surfaceStrong)
+        Modifier.fillMaxSize().pressScale(scale).clip(RadiusMd).background(if (slot.isEmpty) p.surfaceStrong.copy(alpha = .6f) else p.surfaceStrong)
             .then(if (slot.isEmpty) Modifier.dashedBorder(p.disabledContent, 16.dp) else Modifier.border(1.dp, p.line, RadiusMd))
             .semantics { contentDescription = when { slot.isEmpty -> "新增捷徑"; slot.isMissing -> "App 已移除，點擊重新選擇"; else -> slot.entry?.label.orEmpty() } }
-            .combinedClickableCompat(
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = androidx.compose.foundation.LocalIndication.current,
                 onClick = {
                     when {
                         slot.isEmpty || slot.isMissing -> actions.pickSlot(index)
