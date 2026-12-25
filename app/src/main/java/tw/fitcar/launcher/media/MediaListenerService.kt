@@ -3,6 +3,8 @@ package tw.fitcar.launcher.media
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import tw.fitcar.launcher.nav.GoogleGuidanceRepository
+import tw.fitcar.launcher.nav.NavNotificationSnapshotCapture
+import tw.fitcar.launcher.nav.NavNotificationSnapshotStore
 
 /** MediaSession access plus selected Google Maps navigation notifications; never persisted. */
 class MediaListenerService : NotificationListenerService() {
@@ -14,6 +16,7 @@ class MediaListenerService : NotificationListenerService() {
         MediaRepository.refresh(applicationContext)
     }
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (NavNotificationSnapshotStore.shared.isEnabled) NavNotificationSnapshotCapture.record(applicationContext, sbn)
         GoogleGuidanceRepository.posted(applicationContext, sbn)
     }
     override fun onNotificationRemoved(sbn: StatusBarNotification) {

@@ -264,7 +264,7 @@ fun manualResult(item: ManualItem, ok: Boolean?, note: String = "", scenario: St
 
 
 object Report {
-    fun text(context: Context, results: Map<String, CheckResult>): String {
+    fun text(context: Context, results: Map<String, CheckResult>, includeNavSnapshots: Boolean = true): String {
         val sb = StringBuilder()
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.TAIWAN).format(Date())
         sb.appendLine("車機桌面 實機檢測報告")
@@ -292,6 +292,13 @@ object Report {
         }
         sb.appendLine()
         sb.appendLine("（報告不含序號、IMEI 等裝置識別碼）")
+        if (includeNavSnapshots) {
+            val snapshots = tw.fitcar.launcher.nav.NavNotificationSnapshotStore.shared.snapshotArray()
+            if (snapshots.length() > 0) {
+                sb.appendLine("\n【導航通知原始文字快照（可能含路名與目的地，請自行確認後分享）】")
+                sb.appendLine(org.json.JSONObject().put("navNotificationSnapshots", snapshots).toString(2))
+            }
+        }
         return sb.toString()
     }
 

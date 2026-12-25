@@ -470,24 +470,29 @@ private fun IgnitionPanel() {
 @Composable
 private fun ReportTab(results: Map<String, CheckResult>) {
     val ctx = LocalContext.current
-    val text = remember(results) { Report.text(ctx, results) }
+    val text = remember(results) { Report.text(ctx, results, includeNavSnapshots = false) }
     var saved by remember { mutableStateOf<String?>(null) }
+    val saveReport: () -> Unit = {
+        saved = try { "已儲存：" + Report.save(ctx, Report.text(ctx, results)) } catch (e: Exception) { "儲存失敗：${e.message}" }
+    }
+    NavNotificationSnapshotCard(onExport = saveReport)
+    saved?.let { Hint(it, size = 15, color = LocalPalette.current.text) }
     Section("匯出報告") {
-        Hint("存成文字檔後，可用隨身碟或手機帶出，直接交給 AI 判斷下一步要改什麼。報告不含序號、IMEI。", size = 14)
+        Hint("存成文字檔後，可用隨身碟或手機帶出，直接交給 AI 判斷下一步要改什麼。報告不含序號、IMEI；如有暫存導航快照，手動儲存或分享時會併入（可能含目的地）。", size = 14)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton("存到「下載」資料夾", {
-                saved = try { "已儲存：" + Report.save(ctx, text) } catch (e: Exception) { "儲存失敗：${e.message}" }
+                saveReport()
             })
             SecondaryButton("分享…", {
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Report.text(ctx, results))
                 try { ctx.startActivity(Intent.createChooser(send, "分享檢測報告").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 catch (e: Exception) { Toast.makeText(ctx, "車機沒有可分享的 App", Toast.LENGTH_LONG).show() }
             })
             SecondaryButton("清除測試紀錄", { CheckStore.clearSaved(ctx); saved = "已清除互動測試與手動檢查紀錄" })
         }
-        saved?.let { Hint(it, size = 15, color = LocalPalette.current.text) }
     }
     Section("預覽") {
+        Hint("預覽不顯示導航通知原文。", size = 14)
         Text(text, color = LocalPalette.current.text, fontSize = 14.sp, lineHeight = 21.sp)
     }
 }

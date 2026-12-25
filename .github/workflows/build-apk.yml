@@ -36,6 +36,8 @@ jobs:
           python scripts/check_theme_artwork.py
       - name: Unit tests
         run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest --stacktrace
+      - name: Compile Kotlin and lint Debug
+        run: ./gradlew --no-daemon compileDebugKotlin lintDebug --stacktrace
       - name: Build debug APK
         env:
           FIT_TEST_KEYSTORE_BASE64: ${{ secrets.FIT_TEST_KEYSTORE_BASE64 }}
