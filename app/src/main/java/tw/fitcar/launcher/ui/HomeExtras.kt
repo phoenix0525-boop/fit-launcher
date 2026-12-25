@@ -74,7 +74,7 @@ import java.util.Locale
 internal fun dayPartBrush(part: DayPart, isNight: Boolean): Brush {
     val tint = Color(part.tint)
     return Brush.horizontalGradient(
-        0f to tint.copy(alpha = if (isNight) .22f else .18f),
+        0f to tint.copy(alpha = if (isNight) .08f else .10f),
         .6f to tint.copy(alpha = 0f),
     )
 }

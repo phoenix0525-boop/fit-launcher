@@ -290,6 +290,7 @@ private fun SpeedChip(gps: GpsState, alertKmh: Int) {
             if (gps.permission && fresh) "%.0f".format(gps.speedKmh ?: 0f) else "—",
             color = fg, fontSize = if (driving) 44.sp else if (compact) 28.sp else 34.sp, fontWeight = FontWeight.Medium,
             lineHeight = if (driving) 48.sp else if (compact) 32.sp else 38.sp, maxLines = 1,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
         )
         CompassBadge(gps, fresh)
         Column {
@@ -339,7 +340,10 @@ private fun NavPanel(nav: AppEntry?, gps: GpsState, actions: HomeActions, mapCon
         }
         if (NavigationPanelPolicy.showGooglePanel(googleSelected)) {
             Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth().height(72.dp)) {
+            // Reserve the same height for active and empty states. Scale with accessibility font size
+            // rather than squeezing the roadway line into the previous fixed 72dp container.
+            val guidanceHeight = guidanceStripHeight(androidx.compose.ui.platform.LocalDensity.current.fontScale)
+            Box(Modifier.fillMaxWidth().height(guidanceHeight.dp)) {
                 visibleGuidance?.let { GoogleGuidanceStrip(it, { openGoogleNavigation(context) }) }
             }
         }
@@ -586,7 +590,10 @@ private fun MusicCardBody(music: AppEntry?, media: MediaUiState, actions: HomeAc
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val spacious = maxHeight >= 240.dp && !LocalLayoutSpec.current.shortHeight
         Column(
-            Modifier.fillMaxSize().clip(RadiusMd).background(p.surfaceStrong.copy(alpha = if (showCover || LocalFullThemeActive.current) 0f else 1f)).border(1.dp, p.line, RadiusMd).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = if (lyricsEnabled) 3.dp else 6.dp),
+            Modifier.fillMaxSize().clip(RadiusMd)
+                .background(p.surfaceStrong.copy(alpha = if (showCover || LocalFullThemeActive.current) 0f else 1f))
+                .then(if (media.hasSession && media.permissionGranted && !lyricsEnabled && p.artworkStyle != VisualStyle.MECHA) Modifier else Modifier.border(1.dp, p.line, RadiusMd))
+                .verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = if (lyricsEnabled) 3.dp else 6.dp),
             verticalArrangement = Arrangement.spacedBy(if (lyricsEnabled) 4.dp else 6.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

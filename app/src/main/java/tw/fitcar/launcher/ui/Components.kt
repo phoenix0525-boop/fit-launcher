@@ -57,9 +57,9 @@ object TypeScale {
     const val NOTE = 14
 }
 
-val RadiusLg = RoundedCornerShape(24.dp)
-val RadiusMd = RoundedCornerShape(16.dp)
-val RadiusSm = RoundedCornerShape(10.dp)
+val RadiusLg = RoundedCornerShape(20.dp)
+val RadiusMd = RoundedCornerShape(12.dp)
+val RadiusSm = RoundedCornerShape(8.dp)
 
 /** 使用者提供的靜態主題插畫；不蓋住地圖、文字或觸控區域。 */
 internal enum class ThemeArtPose(val drawable: Int, val description: String, val spiderDrawable: Int, val spiderDescription: String) {
@@ -94,7 +94,7 @@ fun FitCard(
     val actualOpacity = if (backgroundContent != null) 1f else if (LocalFullThemeActive.current) effectiveOpacity else if (LocalWallpaperActive.current) wallpaperOpacity else 1f
     val mecha = p.artworkStyle == VisualStyle.MECHA
     val shape = if (mecha) androidx.compose.foundation.shape.CutCornerShape(12.dp) else RadiusLg
-    // 0.4.41：日間不透明卡片加柔和陰影；底色上亮下原色、上緣亮邊。機甲維持原本的切角與飾條。
+    // 0.4.42：平面材質、低陰影與一致細邊。機甲維持原本的切角與飾條。
     val frame = modifier.softShadow(p, shape, actualOpacity).clip(shape)
          .semantics { this[CardOpacityKey] = actualOpacity }
         .then(if (mecha) Modifier.background(p.surface.copy(alpha = actualOpacity)).border(1.dp, p.line, shape).mechaTrim(p.line)

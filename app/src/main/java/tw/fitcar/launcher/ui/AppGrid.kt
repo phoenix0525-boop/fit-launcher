@@ -153,8 +153,8 @@ private fun AppTile(app: AppEntry, selected: Boolean, onSelect: (AppEntry) -> Un
     ) {
         androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier.fillMaxWidth(0.82f).widthIn(max = 96.dp).aspectRatio(1f)
-                .softShadow(p, RadiusLg, elevation = 4.dp).clip(RadiusLg)
-                .background(p.cardBrush(1f)).border(1.dp, p.cardEdge(), RadiusLg),
+                .softShadow(p, RadiusLg, elevation = 2.dp).clip(RadiusLg)
+                .background(p.surfaceStrong).border(1.dp, p.line, RadiusLg),
             contentAlignment = Alignment.Center,
         ) {
             AppIcon(app.icon, maxWidth * 0.72f)

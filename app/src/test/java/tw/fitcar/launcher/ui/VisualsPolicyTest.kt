@@ -10,6 +10,12 @@ class VisualsPolicyTest {
         assertTrue(blurredCoverShare() <= PLAYER_COVER_ALPHA + 0.0001f)
     }
 
+    @Test fun guidanceHeightGrowsWithAccessibilityFontWithoutChangingNavigationState() {
+        assertTrue(guidanceStripHeight(1f) >= 76f)
+        assertTrue(guidanceStripHeight(1.25f) >= 88f)
+        assertTrue(guidanceStripHeight(1.5f) > guidanceStripHeight(1.25f))
+    }
+
     @Test fun shadowOnlyOnOpaqueDayCards() {
         assertTrue(CardLook.shadowed(isNight = false, mecha = false, opacity = 1f))
         assertFalse("夜間不加陰影", CardLook.shadowed(isNight = true, mecha = false, opacity = 1f))

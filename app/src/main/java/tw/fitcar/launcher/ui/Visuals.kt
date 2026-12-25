@@ -13,12 +13,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * 0.4.41 美術統一：間距、卡片質感、按壓回饋集中在這裡，新畫面一律從這裡取值。
+ * 0.4.42 HMI 視覺統一：間距、卡片質感、按壓回饋集中在這裡，新畫面一律從這裡取值。
  * 原則：日系簡潔、不搶地圖；陰影只在日間且卡片不透明時出現，夜間與桌布／全版主題不加陰影。
  */
 object Space {
@@ -30,14 +30,9 @@ object Space {
 }
 
 internal object CardLook {
-    /** 卡片頂部比底部亮一點（surfaceStrong 混入比例），做出柔和的玻璃面。 */
-    const val TOP_HIGHLIGHT_MIX = 0.55f
-    /** 外框上緣的亮邊（日／夜）。 */
-    const val EDGE_DAY_ALPHA = 0.70f
-    const val EDGE_NIGHT_ALPHA = 0.10f
-    /** 日間陰影高度與顏色透明度。 */
-    val SHADOW: Dp = 6.dp
-    const val SHADOW_ALPHA = 0.10f
+    /** 原廠儀表板式平面材質：日間只有低幅度分層，夜間與半透明卡片不加陰影。 */
+    val SHADOW: Dp = 2.dp
+    const val SHADOW_ALPHA = 0.07f
     /** 按下時縮放比例。 */
     const val PRESSED_SCALE = 0.95f
 
@@ -45,18 +40,14 @@ internal object CardLook {
     fun shadowed(isNight: Boolean, mecha: Boolean, opacity: Float): Boolean = !isNight && !mecha && opacity >= 0.99f
 }
 
-/** 卡片底色：上亮下原色的垂直漸層；[alpha] 沿用原本的卡片透明度設定。 */
-internal fun Palette.cardBrush(alpha: Float): Brush = Brush.verticalGradient(
-    listOf(lerp(surface, surfaceStrong, CardLook.TOP_HIGHLIGHT_MIX).copy(alpha = alpha), surface.copy(alpha = alpha)),
-)
+/** Solid surfaces keep the map and status information visually dominant; preserve transparency controls. */
+internal fun Palette.cardBrush(alpha: Float): Brush = SolidColor(surface.copy(alpha = alpha))
 
-/** 卡片外框：上緣帶一點亮邊，往下回到原本的分隔線色。 */
-internal fun Palette.cardEdge(): Brush = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = if (isNight) CardLook.EDGE_NIGHT_ALPHA else CardLook.EDGE_DAY_ALPHA), line),
-)
+/** One consistent, subdued dividing edge. */
+internal fun Palette.cardEdge(): Brush = SolidColor(line)
 
-/** 主要按鈕（播放鍵等）用的強調色漸層。 */
-internal fun Palette.accentBrush(): Brush = Brush.verticalGradient(listOf(lerp(accent, Color.White, 0.10f), accentStrong))
+/** Solid action fill uses the exact color for which onAccent contrast is calculated. */
+internal fun Palette.accentBrush(): Brush = SolidColor(accent)
 
 /** 柔和陰影；不符合 [CardLook.shadowed] 時不做任何事。須放在 clip 之前。 */
 internal fun Modifier.softShadow(p: Palette, shape: Shape, opacity: Float = 1f, elevation: Dp = CardLook.SHADOW): Modifier =

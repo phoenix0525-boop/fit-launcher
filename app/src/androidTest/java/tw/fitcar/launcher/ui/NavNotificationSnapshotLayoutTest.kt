@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -23,6 +24,20 @@ import tw.fitcar.launcher.nav.NavNotificationSnapshotStore
 
 class NavNotificationSnapshotLayoutTest {
     @get:Rule val compose = createComposeRule()
+
+    private fun screenshot(name: String) {
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        val file = java.io.File(instrument.targetContext.getExternalFilesDir(null), "$name.png")
+        file.outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        instrument.uiAutomation.executeShellCommand("mkdir -p /sdcard/Download/fit-ui").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
+        instrument.uiAutomation.executeShellCommand("cp ${file.absolutePath} /sdcard/Download/fit-ui/$name.png").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
+    }
 
     @Test fun reportIncludesSnapshotsOnlyWhenRequestedAndClearRemovesThem() {
         val store = NavNotificationSnapshotStore.shared
@@ -63,6 +78,7 @@ class NavNotificationSnapshotLayoutTest {
                 "測試", null, null, null, null, null, null, emptyList(), null, emptyList(), emptyList()) }
         }
         compose.onNodeWithText("已暫存 1 筆").performScrollTo().assertIsDisplayed()
+        screenshot("nav-snapshot-card-top-125")
         listOf("導航通知原始文字快照\n（僅供除錯）", "記錄已綁定導航 App 的原始通知", "複製快照 JSON", "匯出／併入診斷報告", "清除暫存").forEach { label ->
             val node = compose.onNodeWithText(label, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
             val layouts = mutableListOf<TextLayoutResult>()
@@ -72,6 +88,7 @@ class NavNotificationSnapshotLayoutTest {
             assertFalse("文字裁切：$label，bounds=$box，layout=${layouts.map { listOf(it.size, it.lineCount, it.didOverflowWidth, it.didOverflowHeight) }}",
                 layouts.any { box.height + 1f < it.size.height || box.width + 1f < it.size.width || it.hasVisualOverflow || (0 until it.lineCount).any(it::isLineEllipsized) })
         }
+        screenshot("nav-snapshot-card-actions-125")
         compose.onNodeWithText("匯出／併入診斷報告").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, exports) }
         compose.onNodeWithText("清除暫存").performScrollTo().performClick()

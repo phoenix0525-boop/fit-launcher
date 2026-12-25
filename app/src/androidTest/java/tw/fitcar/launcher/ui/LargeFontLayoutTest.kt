@@ -170,6 +170,18 @@ class LargeFontLayoutTest {
             "${layout.size} visible=${visible.width}x${visible.height} paragraph=${layout.multiParagraph.width} overflow=${layout.layoutInput.overflow} ends=${(0 until layout.lineCount).map { layout.getLineEnd(it, visibleEnd = false) }} lines=${(0 until layout.lineCount).map { layout.getLineLeft(it) to layout.getLineRight(it) }}"
         }}", clipped)
     }
+    /** Guard the actual painted road line, not just the semantics text. */
+    private fun guidanceLineFullyVisible(text: String) {
+        fullLabel(text)
+        val node = compose.onNodeWithText(text, useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val height = node.fetchSemanticsNode().boundsInRoot.height
+        assertTrue("導航文字有垂直裁切：$text", layouts.isNotEmpty() && layouts.all {
+            !it.didOverflowHeight && it.lineCount == 1 && it.getLineBottom(0) <= height + 1f
+        })
+    }
+
     private fun screenshot(name: String, dialog: Boolean = false) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File(context.getExternalFilesDir(null), "$name.png")
@@ -617,7 +629,8 @@ class LargeFontLayoutTest {
         }
         compose.onNodeWithText("免費底圖測試").assertIsDisplayed()
         if (driving) compose.onNodeWithText("自動縮放").assertDoesNotExist() else fullLabel("自動縮放")
-        listOf("300 公尺後右轉", "進入中山路", "導航王", "Google 地圖", "更多", "回到目前位置").forEach(::fullLabel)
+        listOf("300 公尺後右轉", "進入中山路").forEach(::guidanceLineFullyVisible)
+        listOf("導航王", "Google 地圖", "更多", "回到目前位置").forEach(::fullLabel)
         screenshot("google-notification-panel-${if (driving) "driving" else if (night) "night" else "day"}-125")
         compose.runOnIdle { guidance.value = guidance.value.copy(receivedElapsed = now - tw.fitcar.launcher.nav.GuidanceFreshness.MAX_AGE_MS) }
         compose.onNodeWithText("300 公尺後右轉").assertDoesNotExist()
@@ -626,7 +639,7 @@ class LargeFontLayoutTest {
         screenshot("google-map-expired-${if (driving) "driving" else if (night) "night" else "day"}-125")
         compose.runOnIdle { guidance.value = guidance.value.copy(receivedElapsed = now,
             guidance = tw.fitcar.launcher.nav.GoogleGuidance.parse("260 公尺", "測試道路", null, navigationCategory = true)) }
-        fullLabel("260 公尺"); fullLabel("測試道路")
+        guidanceLineFullyVisible("260 公尺"); guidanceLineFullyVisible("測試道路")
         compose.onNodeWithText("→ 260 公尺").assertDoesNotExist()
         screenshot("google-distance-road-${if (driving) "driving" else if (night) "night" else "day"}-125")
         compose.runOnIdle { guidance.value = guidance.value.copy(receivedElapsed = now - tw.fitcar.launcher.nav.GuidanceFreshness.MAX_AGE_MS) }
