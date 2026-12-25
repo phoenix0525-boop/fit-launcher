@@ -730,6 +730,7 @@ internal fun AboutSection(data: SettingsData) {
             android.os.Build.VERSION.SDK_INT, android.os.Build.VERSION.RELEASE), size = 14)
         val text = ink
         Hint("最近改版", size = 18, color = text)
+        Hint("• 0.4.42：實機檢測新增導航通知除錯快照，預設關閉；僅保留已綁定導航 App 的最新五筆文字，可複製、匯出與清除。原導航提示維持原規則。", size = 16)
         Hint("• 0.4.41：主畫面更順（GPS／播放更新不再整頁重組、地圖最高 30 FPS、開啟與喚醒時延後次要工作）；卡片、狀態列、音樂卡與所有 App 圖示改版；新增本次行程小卡、3 組常用目的地、睡眠／勿擾、快速設定抽屜。", size = 16)
         Hint("• 0.4.35：Shizuku 一鍵授權、可停用／還原原廠桌面；修正冷開機可能沒開到桌面、喚醒時把導航拉走。", size = 16)
         Hint("• 0.4.34：設定改為「日常／初次設定／維護／診斷」四群 11 類；主畫面音量改為說明與原廠入口，不再送出音量指令。", size = 16)
