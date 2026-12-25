@@ -63,12 +63,14 @@ class NavNotificationSnapshotLayoutTest {
                 "測試", null, null, null, null, null, null, emptyList(), null, emptyList(), emptyList()) }
         }
         compose.onNodeWithText("已暫存 1 筆").performScrollTo().assertIsDisplayed()
-        listOf("導航通知原始文字快照（僅供除錯）", "記錄已綁定導航 App 的原始通知", "複製快照 JSON", "匯出／併入診斷報告", "清除暫存").forEach { label ->
+        listOf("導航通知原始文字快照\n（僅供除錯）", "記錄已綁定導航 App 的原始通知", "複製快照 JSON", "匯出／併入診斷報告", "清除暫存").forEach { label ->
             val node = compose.onNodeWithText(label, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
             val layouts = mutableListOf<TextLayoutResult>()
             node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertTrue(layouts.isNotEmpty())
-            assertFalse("文字裁切：$label", layouts.any { it.hasVisualOverflow || (0 until it.lineCount).any(it::isLineEllipsized) })
+            val box = node.fetchSemanticsNode().boundsInRoot
+            assertFalse("文字裁切：$label，bounds=$box，layout=${layouts.map { listOf(it.size, it.lineCount, it.didOverflowWidth, it.didOverflowHeight) }}",
+                layouts.any { box.height + 1f < it.size.height || box.width + 1f < it.size.width || it.hasVisualOverflow || (0 until it.lineCount).any(it::isLineEllipsized) })
         }
         compose.onNodeWithText("匯出／併入診斷報告").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, exports) }
