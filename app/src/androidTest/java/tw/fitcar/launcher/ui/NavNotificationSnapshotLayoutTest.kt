@@ -14,6 +14,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +23,22 @@ import tw.fitcar.launcher.nav.NavNotificationSnapshotStore
 
 class NavNotificationSnapshotLayoutTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun reportIncludesSnapshotsOnlyWhenRequestedAndClearRemovesThem() {
+        val store = NavNotificationSnapshotStore.shared
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val pkg = "com.google.android.apps.maps"
+        try {
+            store.clear(); store.setEnabled(true)
+            store.record(pkg, setOf(pkg)) { NavNotificationSnapshot(pkg, 9, null, null, "navigation", true, 1, 2,
+                "測試道路", null, null, null, null, null, null, emptyList(), null, emptyList(), emptyList()) }
+            val report = tw.fitcar.launcher.check.Report.text(ctx, emptyMap())
+            assertTrue(report.contains("navNotificationSnapshots")); assertTrue(report.contains("測試道路"))
+            assertFalse(tw.fitcar.launcher.check.Report.text(ctx, emptyMap(), includeNavSnapshots = false).contains("測試道路"))
+            store.clear()
+            assertFalse(tw.fitcar.launcher.check.Report.text(ctx, emptyMap()).contains("navNotificationSnapshots"))
+        } finally { store.clear(); store.setEnabled(false) }
+    }
 
     @Test fun snapshotCardAt125PercentAndNarrowWidth() {
         val store = NavNotificationSnapshotStore()

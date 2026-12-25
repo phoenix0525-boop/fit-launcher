@@ -716,7 +716,8 @@ class MainActivity : ComponentActivity() {
                     )
                     Screen.Settings -> {
                         val media by MediaRepository.state.collectAsState()
-                        val gps = GpsSpeed.state.value
+                        val gps by GpsSpeed.state.collectAsState()
+                        // Preserve the existing diagnostic refresh cadence; observe the flow only on this settings screen.
                         val data = remember(tick, state, media.permissionGranted) {
                             SettingsData(
                                 state = state, nav = nav, music = music, shield = shield,

@@ -17,7 +17,8 @@ class MediaListenerService : NotificationListenerService() {
     }
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (NavNotificationSnapshotStore.shared.isEnabled) NavNotificationSnapshotCapture.record(applicationContext, sbn)
-        GoogleGuidanceRepository.posted(applicationContext, sbn)
+        // Preserve the original parser; a malformed parcel must not crash the notification service.
+        try { GoogleGuidanceRepository.posted(applicationContext, sbn) } catch (_: RuntimeException) { }
     }
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         GoogleGuidanceRepository.removed(this, sbn)

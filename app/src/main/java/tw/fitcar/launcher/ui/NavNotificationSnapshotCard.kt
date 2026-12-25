@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tw.fitcar.launcher.nav.NavNotificationSnapshotStore
@@ -29,7 +31,7 @@ internal fun NavNotificationSnapshotCard(onExport: () -> Unit, store: NavNotific
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text("記錄已綁定導航 App 的原始通知", Modifier.weight(1f), color = LocalPalette.current.text, fontSize = 17.sp)
-            Switch(checked = status.enabled, onCheckedChange = { store.setEnabled(it) }, modifier = Modifier.heightIn(min = 48.dp))
+            Switch(checked = status.enabled, onCheckedChange = { store.setEnabled(it) }, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "記錄已綁定導航 App 的原始通知開關" })
         }
         Hint(if (status.count == 0) "尚未記錄到導航通知" else "已暫存 ${status.count} 筆", size = 16, essential = true)
         Hint("每個已綁定導航 App 僅在記憶體保留最新 5 筆，程序結束自動清空。停用後停止記錄；不會記錄 LINE、簡訊或其他私人通知。", size = 15, essential = true)
