@@ -5,14 +5,19 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.PersistableBundle
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,7 +53,7 @@ internal fun NavNotificationSnapshotCard(onExport: () -> Unit, store: NavNotific
         Hint(if (status.count == 0) "尚未記錄到導航通知" else "已暫存 ${status.count} 筆", size = 16, essential = true)
         Hint("每個已綁定導航 App 僅在記憶體保留最新 5 筆，程序結束自動清空。停用後停止記錄；不會記錄 LINE、簡訊或其他私人通知。", size = 15, essential = true)
         Hint("請停車操作。快照可能包含路名、目的地；只有手動複製或匯出才離開暫存，分享前請先核對內容。", size = 15, essential = true)
-        SecondaryButton("複製快照 JSON", {
+        SnapshotActionButton("複製快照 JSON", {
             try {
                 val clip = ClipData.newPlainText("導航通知快照", store.snapshotJson())
                 clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
@@ -56,8 +62,30 @@ internal fun NavNotificationSnapshotCard(onExport: () -> Unit, store: NavNotific
             } catch (_: RuntimeException) {
                 Toast.makeText(ctx, "無法複製快照", Toast.LENGTH_SHORT).show()
             }
-        }, Modifier.fillMaxWidth(), enabled = status.count > 0)
-        PrimaryButton("匯出／併入診斷報告", onExport, Modifier.fillMaxWidth(), enabled = status.count > 0)
-        SecondaryButton("清除暫存", { store.clear() }, Modifier.fillMaxWidth(), enabled = status.count > 0)
+        }, enabled = status.count > 0)
+        SnapshotActionButton("匯出／併入診斷報告", onExport, enabled = status.count > 0, primary = true)
+        SnapshotActionButton("清除暫存", { store.clear() }, enabled = status.count > 0)
+    }
+}
+
+/** Keep the full content width at 125% instead of shrink-wrapping the label to an intrinsic width. */
+@Composable
+private fun SnapshotActionButton(label: String, onClick: () -> Unit, enabled: Boolean, primary: Boolean = false) {
+    val p = LocalPalette.current
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+    val padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+    if (primary) {
+        Button(onClick = onClick, enabled = enabled, modifier = modifier, shape = RadiusMd,
+            contentPadding = padding, colors = ButtonDefaults.buttonColors(containerColor = p.accent,
+                contentColor = p.onAccent, disabledContainerColor = p.surfaceMuted, disabledContentColor = p.textSoft)) {
+            Text(label, Modifier.fillMaxWidth(), fontSize = 17.sp, lineHeight = 25.sp, textAlign = TextAlign.Center)
+        }
+    } else {
+        OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier, shape = RadiusMd,
+            contentPadding = padding, border = BorderStroke(1.dp, p.line),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = p.surfaceStrong, contentColor = p.text,
+                disabledContentColor = p.textSoft)) {
+            Text(label, Modifier.fillMaxWidth(), fontSize = 17.sp, lineHeight = 25.sp, textAlign = TextAlign.Center)
+        }
     }
 }
