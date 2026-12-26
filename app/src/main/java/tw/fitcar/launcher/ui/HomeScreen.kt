@@ -165,12 +165,12 @@ fun HomeScreen(
                 Row(Modifier.fillMaxSize()) {
                     NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(.62f).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
                     Column(Modifier.weight(.38f).fillMaxHeight().background(p.surface).border(1.dp, p.line).padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         CockpitStatusBar(gps, actions, speedAlertKmh, if (quickAllowed) ({ if(stationaryActionsAllowedNow()) quickOpen = true }) else null)
                         CompositionLocalProvider(LocalCockpitIntegrated provides true) {
                             MusicCard(music, media, actions, recentPlayers, Modifier.fillMaxWidth().weight(1f), lyricsContent)
                             // Reserve one full row of shortcuts, and give the remaining height to music/lyrics.
-                            ShortcutsCard(slots, actions, Modifier.fillMaxWidth().height(118.dp))
+                            ShortcutsCard(slots, actions, Modifier.fillMaxWidth().height(112.dp))
                         }
                     }
                 }
@@ -216,7 +216,7 @@ private fun CockpitStatusBar(gps: GpsState, actions: HomeActions, speedAlertKmh:
             total = 0f
         }, onDragCancel = { total = 0f }) { _, dy -> total += dy }
     }.pullHandle(p.textSoft.copy(alpha = .45f)).semantics { contentDescription = "狀態列，往下拉開啟快速設定" }
-    Column(Modifier.fillMaxWidth().then(pull).padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(Modifier.fillMaxWidth().then(pull).padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Clock(Modifier.weight(1f), big = false)
             SpeedChip(gps, speedAlertKmh)
@@ -595,7 +595,7 @@ internal fun MusicCard(music: AppEntry?, media: MediaUiState, actions: HomeActio
 private fun MusicCardBody(music: AppEntry?, media: MediaUiState, actions: HomeActions, recentPlayers: List<Pair<String, String>>, modifier: Modifier, lyricsContent: (@Composable (MediaUiState) -> Unit)?, lyricsResultOverride: tw.fitcar.launcher.lyrics.LyricsResult?) {
     val p = LocalPalette.current
     val driving = LocalDriving.current
-    val cardGap = if (LocalLayoutSpec.current.shortHeight) 4.dp else 8.dp
+    val cardGap = if (LocalCockpitIntegrated.current || LocalLayoutSpec.current.shortHeight) 4.dp else 8.dp
     val context = androidx.compose.ui.platform.LocalContext.current
     val lyricsEnabled by tw.fitcar.launcher.lyrics.LyricsRepository.enabled.collectAsState()
     val resumeHint by tw.fitcar.launcher.media.MusicAutoResume.hint.collectAsState()
