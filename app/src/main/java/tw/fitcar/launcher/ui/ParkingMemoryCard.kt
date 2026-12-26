@@ -17,7 +17,7 @@ import tw.fitcar.launcher.parking.ParkingMemoryController
 
 /** Only the latest stop is shown. Position history remains in private on-device storage. */
 @Composable
-fun ParkingMemoryCard() {
+fun ParkingMemoryCard(stationaryNow: () -> Boolean) {
     val context = LocalContext.current
     val items by ParkingMemoryController.items.collectAsState()
     LaunchedEffect(Unit) { ParkingMemoryController.initialize(context) }
@@ -27,12 +27,12 @@ fun ParkingMemoryCard() {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("上次停車位置", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (items.size > 1) TextButton(onClick = { showHistory = !showHistory },
+            if (items.size > 1) TextButton(onClick = { if (stationaryNow()) showHistory = !showHistory },
                 modifier = Modifier.heightIn(min = 48.dp)) { Text(if (showHistory) "收合" else "最近 ${items.size} 筆") }
         }
         if (showHistory) items.asReversed().forEach { item ->
             val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.timestampMs))
-            TextButton(onClick = { selectedTimestamp = item.timestampMs; showHistory = false },
+            TextButton(onClick = { if (stationaryNow()) { selectedTimestamp = item.timestampMs; showHistory = false } },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(date) }
         }
         if (entry == null) Text("尚無可靠的停車定位紀錄。")
@@ -42,6 +42,7 @@ fun ParkingMemoryCard() {
             Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.timestampMs)))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Button(onClick = {
+                    if (!stationaryNow()) return@Button
                     val result = NavLauncher.openPlace(context, null, entry.lat, entry.lng)
                     val message = when (result) {
                         LaunchResult.Ok -> null
@@ -51,6 +52,7 @@ fun ParkingMemoryCard() {
                     if (message != null) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("一鍵帶路") }
                 OutlinedButton(onClick = {
+                    if (!stationaryNow()) return@OutlinedButton
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("停車座標", coordinates))
                     Toast.makeText(context, "已複製座標", Toast.LENGTH_SHORT).show()

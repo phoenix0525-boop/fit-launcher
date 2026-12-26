@@ -70,6 +70,21 @@ class HomeExtrasLayoutTest {
         compose.onNodeWithText("快速設定").assertDoesNotExist()
     }
 
+    @Test fun parkingHistoryIsUnavailableWithoutReliableStationaryProof() {
+        home(HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}), stationaryAllowed = false)
+        compose.onNodeWithText("更多").performClick()
+        compose.onNodeWithText("停車後可查看歷史停車位置").assertIsDisplayed()
+        compose.onNodeWithText("上次停車位置").assertDoesNotExist()
+        compose.onNodeWithText("複製座標").assertDoesNotExist()
+    }
+
+    @Test fun parkedDriverCanAccessParkingHistory() {
+        home(HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}))
+        compose.onNodeWithText("更多").performClick()
+        compose.onNodeWithText("上次停車位置").assertIsDisplayed()
+        compose.onNodeWithText("停車後可查看歷史停車位置").assertDoesNotExist()
+    }
+
     @Test fun favoritesAppearInMoreAndNavigate() {
         var target: String? = null
         home(HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, goPlace = { target = it.address }),

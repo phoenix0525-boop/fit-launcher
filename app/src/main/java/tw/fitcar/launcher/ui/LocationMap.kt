@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -38,7 +39,7 @@ import tw.fitcar.launcher.system.MapDiagnostics
 
 /** Keep useful Chinese text during lookups; label cached text instead of claiming an old road is current. */
 @Composable
-internal fun CurrentLocationCard(gps: GpsState, modifier: Modifier = Modifier, requestLocation: (() -> Unit)? = null) {
+internal fun CurrentLocationCard(gps: GpsState, modifier: Modifier = Modifier, requestLocation: (() -> Unit)? = null, compactRow: Boolean = false) {
     val context = LocalContext.current
     val latest by rememberUpdatedState(gps)
     var address by remember { mutableStateOf<String?>(null) }
@@ -100,6 +101,16 @@ internal fun CurrentLocationCard(gps: GpsState, modifier: Modifier = Modifier, r
             modifier.clip(RadiusMd).background(p.surfaceStrong).border(1.dp, p.line, RadiusMd)
                 .clickable(onClick = requestLocation).heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 14.dp),
             color = p.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    if (compactRow) {
+        Row(modifier.clip(RadiusMd).background(p.surfaceStrong).border(1.dp, p.line, RadiusMd)
+            .padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("目前位置", color = p.textSoft, fontSize = TypeScale.NOTE.sp)
+            Text(if (address != null && freshAddress) "附近地址：$label" else label, modifier = Modifier.weight(1f),
+                color = p.text, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
         return
     }
     Column(modifier.clip(RadiusMd).background(p.surfaceStrong).border(1.dp, p.line, RadiusMd)

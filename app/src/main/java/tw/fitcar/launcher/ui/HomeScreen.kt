@@ -163,13 +163,14 @@ fun HomeScreen(
             LocalMapControls provides mapControls, LocalWallpaperActive provides wallpaper.visible, LocalFullThemeActive provides (!cockpit && p.characterArt && p.artworkStyle != VisualStyle.MECHA && LocalThemeAppearance.current.fullTheme), LocalPalette provides contentPalette) {
             if (cockpit) {
                 Row(Modifier.fillMaxSize()) {
-                    NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(.62f).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites)
+                    NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(.62f).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
                     Column(Modifier.weight(.38f).fillMaxHeight().background(p.surface).border(1.dp, p.line).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         CockpitStatusBar(gps, actions, speedAlertKmh, if (quickAllowed) ({ if(stationaryActionsAllowedNow()) quickOpen = true }) else null)
                         CompositionLocalProvider(LocalCockpitIntegrated provides true) {
-                            MusicCard(music, media, actions, recentPlayers, Modifier.fillMaxWidth().weight(2.2f), lyricsContent)
-                            ShortcutsCard(slots, actions, Modifier.fillMaxWidth().weight(1f))
+                            MusicCard(music, media, actions, recentPlayers, Modifier.fillMaxWidth().weight(1f), lyricsContent)
+                            // Reserve one full row of shortcuts, and give the remaining height to music/lyrics.
+                            ShortcutsCard(slots, actions, Modifier.fillMaxWidth().height(118.dp))
                         }
                     }
                 }
@@ -177,7 +178,7 @@ fun HomeScreen(
                 StatusBar(shield, gps, actions, speedAlertKmh, onPullDown = if (quickAllowed) ({ if (stationaryActionsAllowedNow()) quickOpen = true }) else null)
                 when (spec.arrangement) {
                     HomeArrangement.TWO_COLUMN -> Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(spec.mapWeight).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites)
+                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(spec.mapWeight).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
                         Column(Modifier.weight(spec.sideWeight).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                             MusicCard(music, media, actions, recentPlayers, Modifier.fillMaxWidth().weight(if (spec.shortHeight) 1.5f else 2.2f), lyricsContent)
                             ShortcutsCard(slots, actions, Modifier.fillMaxWidth().weight(1f))
@@ -185,13 +186,13 @@ fun HomeScreen(
                     }
                     // 超寬螢幕：三欄，音樂與捷徑各自有完整高度
                     HomeArrangement.THREE_COLUMN -> Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(spec.mapWeight).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites)
+                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(spec.mapWeight).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
                         MusicCard(music, media, actions, recentPlayers, Modifier.weight(spec.sideWeight).fillMaxHeight(), lyricsContent)
                         ShortcutsCard(slots, actions, Modifier.weight(spec.sideWeight * 0.8f).fillMaxHeight())
                     }
                     // 直向／正方形：地圖在上，音樂與捷徑並排在下
                     HomeArrangement.STACKED -> {
-                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.fillMaxWidth().weight(spec.mapWeight), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites)
+                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.fillMaxWidth().weight(spec.mapWeight), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
                         Row(Modifier.fillMaxWidth().weight(spec.sideWeight), horizontalArrangement = Arrangement.spacedBy(gap)) {
                             MusicCard(music, media, actions, recentPlayers, Modifier.weight(1f).fillMaxHeight(), lyricsContent)
                             ShortcutsCard(slots, actions, Modifier.weight(1f).fillMaxHeight())
@@ -222,7 +223,7 @@ private fun CockpitStatusBar(gps: GpsState, actions: HomeActions, speedAlertKmh:
         }
         if (!LocalDriving.current) {
             StatusIndicatorRow()
-            CurrentLocationCard(gps, Modifier.fillMaxWidth(), actions.requestLocation)
+            CurrentLocationCard(gps, Modifier.fillMaxWidth(), actions.requestLocation, compactRow = true)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             actions.voice?.let { SecondaryButton("語音", it) }
@@ -249,7 +250,7 @@ fun Clock(modifier: Modifier = Modifier, big: Boolean = true) {
     val dateFormat = remember { SimpleDateFormat("M月d日 EEEE", Locale.TAIWAN) }
     val date = Date(now)
     val large = big && !LocalLayoutSpec.current.compactChrome
-    val hasArt = p.characterArt && !LocalDriving.current
+    val hasArt = p.characterArt && !LocalDriving.current && (large || !big)
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(if (hasArt) Modifier.weight(1f) else Modifier) {
             // 0.4.41：大時鐘 42 sp（行高不變，狀態列與地圖高度不受影響）、等寬數字（換分鐘時不左右跳動）
@@ -354,7 +355,7 @@ private fun SpeedChip(gps: GpsState, alertKmh: Int) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NavPanel(nav: AppEntry?, gps: GpsState, actions: HomeActions, mapContent: @Composable (GpsState, Modifier) -> Unit, hasHome: Boolean, hasWork: Boolean, modifier: Modifier, notificationAccess: Boolean, guidanceOverride: tw.fitcar.launcher.nav.GoogleGuidanceState?, guidanceNow: Long?, favorites: List<tw.fitcar.launcher.nav.FavoritePlace> = emptyList()) {
+private fun NavPanel(nav: AppEntry?, gps: GpsState, actions: HomeActions, mapContent: @Composable (GpsState, Modifier) -> Unit, hasHome: Boolean, hasWork: Boolean, modifier: Modifier, notificationAccess: Boolean, guidanceOverride: tw.fitcar.launcher.nav.GoogleGuidanceState?, guidanceNow: Long?, favorites: List<tw.fitcar.launcher.nav.FavoritePlace> = emptyList(), parkingAllowed: Boolean = false, parkingAllowedNow: () -> Boolean = { false }) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val googleSelected = nav?.component?.packageName?.let { tw.fitcar.launcher.nav.NavNotificationRouter.supportsPackage(it) } == true
     CompositionLocalProvider(LocalFullThemeActive provides false, LocalWallpaperActive provides false) {
@@ -420,7 +421,7 @@ private fun NavPanel(nav: AppEntry?, gps: GpsState, actions: HomeActions, mapCon
             if (inline) work?.let { SecondaryButton("去公司", it) }
             Spacer(Modifier.weight(1f))
             UpdateIndicator()
-            MoreToolsButton(if (inline) null else home, if (inline) null else work, favorites, actions.goPlace)
+            MoreToolsButton(if (inline) null else home, if (inline) null else work, favorites, actions.goPlace, parkingAllowed, parkingAllowedNow)
         }
     }
 }
@@ -450,7 +451,8 @@ private fun MapPill(text: String, onClick: () -> Unit) {
 /** 不常用的工具集中在「更多」：系統分割、排列、桌面調暗（Google 地圖已移到工具列，與導航王並排）。 */
 @Composable
 private fun MoreToolsButton(goHome: (() -> Unit)? = null, goWork: (() -> Unit)? = null,
-    favorites: List<tw.fitcar.launcher.nav.FavoritePlace> = emptyList(), goPlace: ((tw.fitcar.launcher.nav.FavoritePlace) -> Unit)? = null) {
+    favorites: List<tw.fitcar.launcher.nav.FavoritePlace> = emptyList(), goPlace: ((tw.fitcar.launcher.nav.FavoritePlace) -> Unit)? = null,
+    parkingAllowed: Boolean = false, parkingAllowedNow: () -> Boolean = { false }) {
     var open by remember { mutableStateOf(false) }
     var arrange by remember { mutableStateOf(false) }
     val p = LocalPalette.current
@@ -468,7 +470,8 @@ private fun MoreToolsButton(goHome: (() -> Unit)? = null, goWork: (() -> Unit)? 
                 SystemSplitShortcut()
                 // 先關閉「更多」再開排列指引，不讓對話框一層疊一層
                 SecondaryButton("排列", { open = false; arrange = true }, Modifier.fillMaxWidth())
-                ParkingMemoryCard()
+                if (parkingAllowed && !LocalDriving.current) ParkingMemoryCard(parkingAllowedNow)
+                else Hint("停車後可查看歷史停車位置", size = 16, essential = true)
                 DesktopDimShortcut()
             }
         },
@@ -601,7 +604,7 @@ private fun MusicCardBody(music: AppEntry?, media: MediaUiState, actions: HomeAc
     val lyricResult = lyricsResultOverride ?: if (lyricsEnabled && media.hasSession && media.permissionGranted && lyricsContent == null) rememberLyricsResult(media) else null
     val showCover = tw.fitcar.launcher.lyrics.shouldShowLyricsCover(coverFallback, lyricsEnabled,
         media.hasSession && media.permissionGranted, media.art != null, lyricResult)
-    FitCard(modifier, padding = androidx.compose.foundation.layout.PaddingValues(14.dp),
+    FitCard(modifier, padding = PaddingValues(if (LocalCockpitIntegrated.current) 8.dp else 14.dp),
         backgroundContent = if (showCover) ({ PlayerCoverBackground(media.art!!) }) else null) {
         // A short two-column pane can leave zero height for weighted metadata.
         // Keep player identity and song in the existing header height on these screens.
@@ -787,7 +790,7 @@ private fun ShortcutsCardBody(slots: List<SlotView>, actions: HomeActions, modif
     val p = LocalPalette.current
     val pages = (slots.size / ShortcutSlots.PER_PAGE).coerceIn(1, ShortcutSlots.MAX_PAGES)
     val pager = rememberPagerState { pages }
-    FitCard(modifier, padding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
+    FitCard(modifier, padding = PaddingValues(if (LocalCockpitIntegrated.current) 8.dp else 14.dp)) {
         CardTitle("捷徑") {
             if (p.artworkStyle == VisualStyle.MECHA && !LocalDriving.current && LocalThemeAppearance.current.smallArt && !LocalLayoutSpec.current.shortHeight)
                 ThemeArtwork(if (p.artworkStyle == VisualStyle.MECHA) 28.dp else 64.dp)
@@ -799,7 +802,7 @@ private fun ShortcutsCardBody(slots: List<SlotView>, actions: HomeActions, modif
         }
         Spacer(Modifier.height(8.dp))
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val oneRow = maxHeight < 106.dp && maxWidth >= 240.dp
+            val oneRow = LocalCockpitIntegrated.current || (maxHeight < 106.dp && maxWidth >= 240.dp)
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val columns = if (oneRow) 4 else 2

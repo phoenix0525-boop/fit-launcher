@@ -76,7 +76,7 @@ object GoogleGuidanceRepository {
         mutable.value = next
         next.guidance?.let { throttler.published(NavBannerState.from(it), now) }
     }
-    private fun accept(next: GoogleGuidanceState) {
+    private fun accept(next: GoogleGuidanceState, authoritative: Boolean = false) {
         val banner = next.guidance?.let { NavBannerState.from(it) } ?: return
         if (next.postedAt < maxOf(mutable.value.postedAt, pending?.postedAt ?: 0L)) return
         // Rescans and duplicates never refresh old text. A replacement key cannot inherit an old turn.
@@ -93,9 +93,16 @@ object GoogleGuidanceRepository {
                 publish(next, now)
             }
             NavUpdateThrottler.Decision.DEFER -> {
-                pending = next
                 handler.removeCallbacks(publishPending)
-                handler.postDelayed(publishPending, throttler.remainingMs(now))
+                // A complete service snapshot is authoritative: reconcile immediately; the
+                // 600 ms throttle still applies to frequent incremental notification posts.
+                if (authoritative) {
+                    pending = null
+                    publish(next, now)
+                } else {
+                    pending = next
+                    handler.postDelayed(publishPending, throttler.remainingMs(now))
+                }
             }
             NavUpdateThrottler.Decision.IGNORE -> {
                 // If a distance returns to the displayed value before the delay ends, discard older queued distance.
@@ -120,7 +127,7 @@ object GoogleGuidanceRepository {
             try { read(context, it) } catch (_: RuntimeException) { null }
         }.toList()
         val next = NavStateArbiter.latest(candidates)
-        if (next == null) clear() else accept(next)
+        if (next == null) clear() else accept(next, authoritative = true)
     }
 
     fun rescan(service: NotificationListenerService, excludedKey: String? = null) {
