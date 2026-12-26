@@ -3,8 +3,6 @@ package tw.fitcar.launcher
 import android.Manifest
 import android.app.TimePickerDialog
 import android.speech.RecognizerIntent
-import tw.fitcar.launcher.voice.VoiceCommand
-import tw.fitcar.launcher.voice.VoiceAction
 import tw.fitcar.launcher.nav.GoogleNavigation
 import tw.fitcar.launcher.media.MediaListenerService
 import android.content.ActivityNotFoundException
@@ -48,6 +46,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import androidx.lifecycle.lifecycleScope
 import tw.fitcar.launcher.check.AutoChecks
 import tw.fitcar.launcher.check.CheckStore
@@ -111,23 +110,18 @@ class MainActivity : ComponentActivity() {
     private var swallowWakeGesture = false
     private var deferredStartup: kotlinx.coroutines.Job? = null
 
-    private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) {
-            val text = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            val command = text?.let(VoiceCommand::parse)
-            if (command == null) toast("未辨識到支援的指令，請再試一次。") else executeVoice(command)
-        } else toast("語音辨識已取消或未取得結果。")
-    }
-
     private fun startVoice() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-TW")
-            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, "開啟導航、導航到某地、播放音樂、暫停、下一首、開神盾、提高亮度")
-        try { voiceLauncher.launch(intent) }
-        catch (_: ActivityNotFoundException) { toast("車機未提供語音辨識，請先安裝或啟用支援中文的語音服務。") }
-        catch (_: SecurityException) { toast("系統未允許語音辨識，請檢查語音服務的麥克風權限。") }
+        for (action in listOf(RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE, Intent.ACTION_VOICE_COMMAND)) {
+            try {
+                startActivity(Intent(action).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-TW"))
+                return
+            } catch (_: ActivityNotFoundException) {
+                // Public documented fallback only.
+            } catch (_: SecurityException) {
+                // Try the other standard voice entry before showing the unavailable message.
+            }
+        }
+        toast("車機未提供可用的系統語音服務，請先安裝或啟用語音引擎。")
     }
 
     private fun selectGoogleNavigation() {
@@ -156,57 +150,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun executeVoice(command: VoiceCommand) {
-        fun unsupported() = toast("目前播放器沒有提供這項控制，請先播放歌曲並開啟通知存取。")
-        when (command.action) {
-            VoiceAction.OPEN_NAV -> {
-                val label = AppRepository.resolve(this, prefs.state.value.bindings.navigation)?.label.orEmpty()
-                if (command.requiredNavigationName != null && !label.contains(command.requiredNavigationName)) {
-                    toast("目前選定的導航不是${command.requiredNavigationName}，請先更換導航 App。")
-                } else handleNav(NavLauncher.open(this, forceFullscreen = true))
+    private var parkingCollectJob: kotlinx.coroutines.Job? = null
+    private val parkingReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SHUTDOWN || intent.action == Intent.ACTION_SCREEN_OFF) {
+                tw.fitcar.launcher.parking.ParkingMemoryController.capture(this@MainActivity, idle = false)
             }
-            VoiceAction.OPEN_GOOGLE -> selectGoogleNavigation()
-            VoiceAction.OPEN_MUSIC -> {
-                val active = MediaRepository.resumePackage(this@MainActivity)?.let { packageManager.getLaunchIntentForPackage(it) }
-                if (active != null) safeStart(active, "無法開啟目前播放器")
-                else launchKey(prefs.state.value.bindings.music) { screen = Screen.PickForBinding(BindingTarget.MUSIC, false) }
-            }
-            VoiceAction.OPEN_SHIELD -> launchKey(prefs.state.value.bindings.shield) { screen = Screen.PickForBinding(BindingTarget.SHIELD, false) }
-            VoiceAction.PLAY -> if (!MediaRepository.play()) unsupported()
-            VoiceAction.PAUSE -> if (!MediaRepository.pause()) unsupported()
-            VoiceAction.NEXT -> if (MediaRepository.state.value.supports(android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT)) MediaRepository.next() else unsupported()
-            VoiceAction.PREVIOUS -> if (MediaRepository.state.value.supports(android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS)) MediaRepository.previous() else unsupported()
-            VoiceAction.BRIGHTER, VoiceAction.DIMMER -> {
-                if (!BrightnessController.canWrite(this)) {
-                    toast("請先允許修改系統設定，再使用語音調整亮度。")
-                    safeStart(BrightnessController.permissionIntent(this), "無法開啟亮度權限設定")
-                } else {
-                    val step = if (command.action == VoiceAction.BRIGHTER) 10 else -10
-                    val value = Schedule.clampBrightness((BrightnessController.currentPercent(this) ?: BrightnessController.targetPercent(this)) + step)
-                    if (BrightnessController.apply(this, value, smooth = false)) {
-                        prefs.update { it.copy(display = it.display.copy(manualBrightness = value), manualOverride = true) }
-                        toast("亮度 $value%，已切換為手動亮度；可在設定恢復排程。")
-                    }
-                }
-            }
-            VoiceAction.NAVIGATE_TO -> {
-                if (!GoogleNavigation.isSelected(this)) {
-                    toast("語音目的地目前支援 Google 地圖，請先在導航選擇 Google 地圖。")
-                    return
-                }
-                val destination = command.destination ?: return
-                android.app.AlertDialog.Builder(this).setTitle("確認導航目的地")
-                    .setMessage("使用 Google 地圖導航到：$destination？")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("開始導航") { _, _ ->
-                        safeStart(GoogleNavigation.destinationIntent(destination), "無法開啟 Google 地圖導航")
-                    }.show()
+        }
+    }
+
+    private fun captureIdleParking() {
+        val entry = tw.fitcar.launcher.parking.ParkingMemoryController.capture(this, idle = true) ?: return
+        // Nearby address is optional; location remains a reliable coordinate if geocoder is offline.
+        lifecycleScope.launch {
+            tw.fitcar.launcher.system.RoadGeocoder.lookup(this@MainActivity, entry.lat, entry.lng)?.let {
+                tw.fitcar.launcher.parking.ParkingMemoryController.updateAddress(entry.timestampMs, it)
             }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        tw.fitcar.launcher.parking.ParkingMemoryController.initialize(this)
+        androidx.core.content.ContextCompat.registerReceiver(this, parkingReceiver,
+            android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SHUTDOWN) },
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            tw.fitcar.launcher.update.AppUpdates.cleanupExpired(this@MainActivity)
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         applyImmersiveMode()
         tw.fitcar.launcher.ui.DesktopDimStore.initialize(this)
@@ -295,13 +266,27 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         widgets.start()
+        parkingCollectJob?.cancel()
+        parkingCollectJob = lifecycleScope.launch {
+            GpsSpeed.state.collect {
+                if (activityResumed && SystemClock.elapsedRealtime() - lastInteraction >= 180_000L) captureIdleParking()
+            }
+        }
     }
 
     override fun onStop() {
         super.onStop()
+        parkingCollectJob?.cancel()
+        parkingCollectJob = null
+        tw.fitcar.launcher.weather.WeatherRepository.stop()
         widgets.stop()
         GpsSpeed.stop()
         SystemStatusMonitor.stop()
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(parkingReceiver) }
+        super.onDestroy()
     }
 
     /** 已在桌面時再按 Home：關閉所有覆蓋畫面回到主畫面。 */
@@ -504,7 +489,7 @@ class MainActivity : ComponentActivity() {
             if (screen == Screen.Checker) runChecks()
         }
         // 天氣：前景時每 5 分鐘檢查一次是否超過 30 分鐘需要更新
-        LaunchedEffect(Unit) { while (true) { delay(5 * 60_000L); tw.fitcar.launcher.weather.WeatherRepository.refresh(this@MainActivity) } }
+        LaunchedEffect(activityResumed) { while (activityResumed) { delay(5 * 60_000L); if (activityResumed) tw.fitcar.launcher.weather.WeatherRepository.refresh(this@MainActivity) } }
         val bluetoothPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             SystemStatusMonitor.start(this)
             resumeTick++
@@ -560,9 +545,9 @@ class MainActivity : ComponentActivity() {
                 openGoogleNav = { selectGoogleNavigation() },
                 openKingNav = { selectNavigationKing() },
                 requestLocation = { locationRequest?.invoke() },
-                goHome = { handleNav(NavLauncher.openPlace(this@MainActivity, prefs.state.value.homeAddress)) },
-                goWork = { handleNav(NavLauncher.openPlace(this@MainActivity, prefs.state.value.workAddress)) },
-                goPlace = { address -> handleNav(NavLauncher.openPlace(this@MainActivity, address)) },
+                goHome = { val st = prefs.state.value; handleNav(NavLauncher.openPlace(this@MainActivity, st.homeAddress, st.homeLat, st.homeLng)) },
+                goWork = { val st = prefs.state.value; handleNav(NavLauncher.openPlace(this@MainActivity, st.workAddress, st.workLat, st.workLng)) },
+                goPlace = { place -> handleNav(NavLauncher.openPlace(this@MainActivity, place.address, place.lat, place.lng)) },
                 setBrightness = { v ->
                     if (!BrightnessController.canWrite(this@MainActivity)) {
                         toast("請先允許修改系統設定，才能在這裡調整背光。")
@@ -575,7 +560,10 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 openSystemSettings = { safeStart(Intent(Settings.ACTION_SETTINGS), "無法開啟系統設定") },
-                sleepNow = { if (activityResumed && GpsSpeed.state.value.allowsStationaryFeatures()) sleeping = true },
+                sleepNow = { if (activityResumed && GpsSpeed.state.value.allowsStationaryFeatures()) {
+                    tw.fitcar.launcher.parking.ParkingMemoryController.capture(this@MainActivity, idle = false)
+                    sleeping = true
+                } },
                 openPlayer = { pkg ->
                     tw.fitcar.launcher.media.MusicAutoResume.manualControl()
                     val intent = packageManager.getLaunchIntentForPackage(pkg)
@@ -791,8 +779,22 @@ class MainActivity : ComponentActivity() {
                                 },
                                 setSleepMinutes = { m -> prefs.update { st -> st.copy(sleepMinutes = tw.fitcar.launcher.system.SleepPolicy.clamp(m)) } },
                                 savePlaces = { home, work ->
-                                    prefs.update { st -> st.copy(homeAddress = tw.fitcar.launcher.nav.Places.clean(home), workAddress = tw.fitcar.launcher.nav.Places.clean(work)) }
+                                    prefs.update { st ->
+                                        val h = tw.fitcar.launcher.nav.Places.clean(home); val w = tw.fitcar.launcher.nav.Places.clean(work)
+                                        st.copy(homeAddress = h, workAddress = w,
+                                            homeLat = st.homeLat.takeIf { h == st.homeAddress }, homeLng = st.homeLng.takeIf { h == st.homeAddress },
+                                            workLat = st.workLat.takeIf { w == st.workAddress }, workLng = st.workLng.takeIf { w == st.workAddress })
+                                    }
                                     Toast.makeText(this@MainActivity, "已儲存常用地點", Toast.LENGTH_SHORT).show()
+                                },
+                                savePlaceCoordinates = { homeLat, homeLng, workLat, workLng ->
+                                    val home = tw.fitcar.launcher.nav.PlaceCoordinates.from(homeLat, homeLng)
+                                    val work = tw.fitcar.launcher.nav.PlaceCoordinates.from(workLat, workLng)
+                                    prefs.update { it.copy(homeLat = home?.lat, homeLng = home?.lng,
+                                        workLat = work?.lat, workLng = work?.lng) }
+                                },
+                                setNavigationClipboardCompatibility = { enabled ->
+                                    prefs.update { it.copy(navigationClipboardCompatibility = enabled) }
                                 },
                                 setSpeedAlert = { v -> prefs.update { st -> st.copy(speedAlertKmh = tw.fitcar.launcher.system.SpeedAlert.clampThreshold(v)) } },
                                 openHomeSettings = {
@@ -865,8 +867,8 @@ class MainActivity : ComponentActivity() {
             music = music, shield = shield, media = media, gps = gps, slots = slots,
             actions = actions,
             recentPlayers = recentPlayers,
-            hasHome = state.homeAddress != null,
-            hasWork = state.workAddress != null,
+            hasHome = state.homeAddress != null || tw.fitcar.launcher.nav.PlaceCoordinates.from(state.homeLat, state.homeLng) != null,
+            hasWork = state.workAddress != null || tw.fitcar.launcher.nav.PlaceCoordinates.from(state.workLat, state.workLng) != null,
             speedAlertKmh = state.speedAlertKmh,
             favorites = favorites,
             stationaryActionsAllowed = activityResumed && gps.allowsStationaryFeatures(
@@ -903,6 +905,7 @@ class MainActivity : ComponentActivity() {
                 val requiredStopMs = minutes * 60_000L
                 if (!sleeping && policy.shouldSleep(minutes, now - lastInteraction,
                         fix.allowsStationaryFeatures(now, requiredStopMs), homeVisible, activityResumed)) {
+                    tw.fitcar.launcher.parking.ParkingMemoryController.capture(this@MainActivity, idle = false)
                     sleeping = true
                     break
                 }

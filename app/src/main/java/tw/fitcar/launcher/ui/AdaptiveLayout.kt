@@ -46,12 +46,12 @@ object AdaptiveLayout {
             mapWeight = when (arrangement) {
                 HomeArrangement.THREE_COLUMN -> 5f
                 HomeArrangement.STACKED -> 1.25f
-                HomeArrangement.TWO_COLUMN -> if (small) 6f else 6.5f
+                HomeArrangement.TWO_COLUMN -> if (small) 6f else 6.2f
             },
             sideWeight = when (arrangement) {
                 HomeArrangement.THREE_COLUMN -> 3f
                 HomeArrangement.STACKED -> 1f
-                HomeArrangement.TWO_COLUMN -> if (small) 4f else 3.5f
+                HomeArrangement.TWO_COLUMN -> if (small) 4f else 3.8f
             },
         )
     }

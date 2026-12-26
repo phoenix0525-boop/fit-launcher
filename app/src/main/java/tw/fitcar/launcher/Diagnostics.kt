@@ -76,7 +76,7 @@ object Diagnostics {
                 "已開啟；前景 ${tw.fitcar.launcher.system.SystemShortcutService.foreground ?: "尚未收到"}" else "未開啟",
             "桌面接管紀錄" to tw.fitcar.launcher.system.DesktopGuard.lastEvent(context),
             "最近前景切換" to tw.fitcar.launcher.system.SystemShortcutService.recentForeground().joinToString("\n")
-                .ifEmpty { "尚無（需開啟系統服務；排一次 R 檔可確認倒車畫面名稱）" },
+                .ifEmpty { "尚無（需開啟系統服務；停車後在安全情況下切換倒車畫面可確認前景套件）" },
             "Shizuku" to tw.fitcar.launcher.system.ShizukuShell.stateText(context),
             "系統亮度權限" to if (BrightnessController.canWrite(context)) "已允許" else "未允許",
             "分割畫面實測" to when (state.lastSplitResult) { true -> "成功"; false -> "未進入分割"; null -> "尚未測試" },

@@ -6,7 +6,7 @@ import tw.fitcar.launcher.nav.GoogleGuidanceRepository
 import tw.fitcar.launcher.nav.NavNotificationSnapshotCapture
 import tw.fitcar.launcher.nav.NavNotificationSnapshotStore
 
-/** MediaSession access plus selected Google Maps navigation notifications; never persisted. */
+/** MediaSession access plus selected verified navigation provider notifications; never persisted. */
 class MediaListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()

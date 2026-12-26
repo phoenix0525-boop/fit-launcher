@@ -36,7 +36,7 @@ internal fun GoogleGuidanceStrip(guidance: GoogleGuidance, onOpenMaps: () -> Uni
             .border(1.dp, palette.line, RadiusMd)
             .combinedClickableCompat(onClick = onOpenMaps)
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .semantics { contentDescription = "Google 導航通知：${guidance.primary}" },
+            .semantics { contentDescription = "導航通知：${guidance.primary}" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -52,6 +52,7 @@ internal fun GoogleGuidanceStrip(guidance: GoogleGuidance, onOpenMaps: () -> Uni
                 guidance.primary,
                 color = palette.text,
                 fontSize = 22.sp,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                 lineHeight = 27.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -70,7 +71,7 @@ internal fun GoogleGuidanceStrip(guidance: GoogleGuidance, onOpenMaps: () -> Uni
             }
         }
         guidance.distance?.takeIf { !guidance.primary.contains(it) }?.let {
-            Text(it, Modifier.widthIn(max = 112.dp), color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(it, Modifier.widthIn(max = 112.dp), color = palette.text, fontSize = 18.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

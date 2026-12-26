@@ -18,6 +18,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import tw.fitcar.launcher.lyrics.Lrc
 import tw.fitcar.launcher.lyrics.LyricsRepository
 import tw.fitcar.launcher.lyrics.LyricsResult
@@ -64,10 +67,20 @@ private fun LyricsConsent(open: Boolean, onClose: () -> Unit) {
 
 @Composable
 internal fun rememberLyricsResult(media: MediaUiState): LyricsResult {
+    val context = LocalContext.current
+    val online by tw.fitcar.launcher.system.SystemStatusMonitor.state.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var started by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ -> started = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     var result by remember(media.packageName, media.title, media.artist, media.album, media.durationMs) { mutableStateOf(LyricsResult("正在查詢歌詞…", loading = true)) }
-    LaunchedEffect(media.packageName, media.title, media.artist, media.album, media.durationMs) {
+    LaunchedEffect(media.packageName, media.title, media.artist, media.album, media.durationMs, online.internet, started) {
+        if (!started) return@LaunchedEffect
         delay(600) // Let track metadata settle; do not query while it is changing.
-        result = LyricsRepository.lookup(media.title, media.artist, media.album, media.durationMs)
+        result = LyricsRepository.lookup(context, media.title, media.artist, media.album, media.durationMs)
     }
     return result
 }
@@ -97,6 +110,7 @@ internal fun LyricsLines(result: LyricsResult, media: MediaUiState) {
     var full by remember { mutableStateOf(false) }
     // Valid synced lyrics use the available height for the current and next lines.
     // Keep attribution in accessibility semantics and the full-screen view, rather than a third visual row.
+    if (canSync && result.status.startsWith("離線")) Hint("離線 · 使用快取歌詞", size = 14)
     if (!canSync) Hint(if (result.lines.isNotEmpty()) "播放進度未提供，顯示文字歌詞 · LRCLIB" else result.status,
         size = 14, essential = result.lines.isEmpty() && result.plain.isNullOrBlank())
     Column(

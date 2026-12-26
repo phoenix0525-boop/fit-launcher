@@ -1,7 +1,7 @@
 package tw.fitcar.launcher.ui
 
 /**
- * 0.4.34 設定分類：依使用目的命名，依頻率分四群（日常 → 初次設定 → 維護 → 診斷）。
+ * 0.4.34 設定分類：依使用目的命名，依使用目的分五群（保留舊入口）。
  * 純資料，畫面與測試共用；分類名稱就是畫面文字，調整順序不會接錯頁。
  */
 object SettingsSections {
@@ -13,10 +13,11 @@ object SettingsSections {
     data class Group(val title: String, val sections: List<String>)
 
     val GROUPS = listOf(
-        Group("日常", listOf(APPEARANCE, DISPLAY, NAV, MUSIC, APPS, WEATHER)),
-        Group("初次設定", listOf(TAKEOVER, PERMISSIONS)),
-        Group("維護", listOf(MAINTENANCE)),
-        Group("診斷", listOf(CHECKER, ABOUT)),
+        Group("外觀與主題", listOf(APPEARANCE, DISPLAY)),
+        Group("導航與音樂", listOf(NAV, MUSIC)),
+        Group("桌面與捷徑", listOf(APPS, WEATHER)),
+        Group("系統與權限", listOf(TAKEOVER, PERMISSIONS)),
+        Group("維護與關於", listOf(MAINTENANCE, CHECKER, ABOUT)),
     )
     val ALL: List<String> = GROUPS.flatMap { it.sections }
 

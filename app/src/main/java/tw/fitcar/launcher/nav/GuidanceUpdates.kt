@@ -14,3 +14,9 @@ object GuidanceUpdates {
         return posted(baseline, next)
     }
 }
+
+/** Choose only real, usable guidance; empty authoritative snapshot ends navigation. */
+object NavStateArbiter {
+    fun latest(candidates: List<GoogleGuidanceState>): GoogleGuidanceState? =
+        candidates.filter { it.activeNavigation && it.guidance != null }.maxByOrNull { it.postedAt }
+}

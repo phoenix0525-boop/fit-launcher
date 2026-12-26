@@ -31,40 +31,25 @@ data class Palette(
     val danger: Color,
     val characterArt: Boolean = false,
     val artworkStyle: VisualStyle = VisualStyle.ORIGINAL,
+    val accentSub: Color? = null,
+    val textSecondaryToken: Color? = null,
 )
 
 val DayPalette = Palette(
     isNight = false,
-    bg = Color(0xFFE9E9E5),
-    bgDeep = Color(0xFFDCDEDA),
-    surface = Color(0xFFF5F5F0),
-    surfaceStrong = Color(0xFFFCFCF9),
-    surfaceMuted = Color(0xFFE6E8E3),
-    text = Color(0xFF252B2D),
-    textSoft = Color(0xFF555F61),
-    line = Color(0xFFCCD1CC),
-    accent = Color(0xFF47768B),
-    accentStrong = Color(0xFF315F74),
-    accentSoft = Color(0xFFD7E4E8),
-    success = Color(0xFF4F6D60),
-    danger = Color(0xFF9A524D),
+    bg = Color(0xFFECEFF2), bgDeep = Color(0xFFECEFF2),
+    surface = Color(0xFFF7F8FA), surfaceStrong = Color(0xFFF7F8FA), surfaceMuted = Color(0xFFF7F8FA),
+    text = Color(0xFF14181F), textSoft = Color(0xFF5C6573), line = Color.Black.copy(alpha = .07f),
+    accent = Color(0xFF2E6BE6), accentStrong = Color(0xFF2058C6), accentSoft = Color(0xFFDCE8FB),
+    success = Color(0xFF355C48), danger = Color(0xFF8B3732),
 )
-
 val NightPalette = Palette(
     isNight = true,
-    bg = Color(0xFF181C1E),
-    bgDeep = Color(0xFF101416),
-    surface = Color(0xFF22282B),
-    surfaceStrong = Color(0xFF2B3235),
-    surfaceMuted = Color(0xFF1C2225),
-    text = Color(0xFFF0F2F1),
-    textSoft = Color(0xFFB7C0C0),
-    line = Color(0xFF40494D),
-    accent = Color(0xFF6E9DB0),
-    accentStrong = Color(0xFF85AFBF),
-    accentSoft = Color(0xFF263E48),
-    success = Color(0xFF88AA9A),
-    danger = Color(0xFFD18B83),
+    bg = Color(0xFF0F1318), bgDeep = Color(0xFF0F1318),
+    surface = Color(0xFF181E27), surfaceStrong = Color(0xFF181E27), surfaceMuted = Color(0xFF181E27),
+    text = Color(0xFFF2F4F8), textSoft = Color(0xFF94A0B2), line = Color.White.copy(alpha = .09f),
+    accent = Color(0xFF5B91F5), accentStrong = Color(0xFF9DBDFF), accentSoft = Color(0xFF1C304C),
+    success = Color(0xFF93B5A5), danger = Color(0xFFDC958D),
 )
 
 /**
@@ -76,13 +61,13 @@ val NightStatusSuccess = Color(0xFF93B5A5)
 
 /** 畫面風格與日夜／強調色分開保存，切換風格不改亮度排程。 */
 enum class VisualStyle(val id: String, val label: String, val description: String) {
-    ORIGINAL("original", "原有", "暖灰底色與霧藍配色"),
+    ORIGINAL("original", "原有", "冷灰底色與藍色重點"),
     JAPANESE("japanese", "日系", "和紙米白、暖褐文字與柔和卡片"),
     SPORT("sport", "運動風", "冷灰分層與競速紅，俐落清楚"),
     DYNAMIC("dynamic", "動感風", "冰紫底色與電光紫，日夜各有層次"),
     WHITE("white", "白色", "清爽白底、灰白分層與深灰文字"),
     POMPOMPURIN("pompompurin", "布丁狗", "奶油黃、焦糖棕與布丁狗插畫"),
-    SPIDERMAN("spiderman", "蜘蛛人", "霧白紅藍、中灰藍夜間與插畫"),
+    SPIDERMAN("spiderman", "蜘蛛人", "霧白紅藍、深藍夜間與插畫"),
     MECHA("mecha", "機甲", "石墨黑、紫綠導航、橘白音樂與紅黑捷徑；地圖保持完整");
 
     val defaultAccent: AccentTheme get() = when (this) {
@@ -105,12 +90,17 @@ fun styledBase(night: Boolean, style: VisualStyle): Palette {
     return when (style) {
         VisualStyle.ORIGINAL -> base
         VisualStyle.MECHA -> base.copy(
-            bg = Color(0xFF15171D), bgDeep = Color(0xFF0D1015),
-            surface = Color(0xFF20232D), surfaceStrong = Color(0xFF292D38),
-            surfaceMuted = Color(0xFF181C25), text = Color(0xFFF4F5F8),
-            textSoft = Color(0xFFBEC5D4), line = Color(0xFF736288),
-            success = NightStatusSuccess, danger = NightStatusDanger,
-            characterArt = true, artworkStyle = VisualStyle.MECHA,
+            bg = Color(if (night) 0xFF0B0D11 else 0xFF161A20),
+            bgDeep = Color(if (night) 0xFF0B0D11 else 0xFF161A20),
+            surface = Color(if (night) 0xFF141820 else 0xFF20262F),
+            surfaceStrong = Color(if (night) 0xFF141820 else 0xFF20262F),
+            surfaceMuted = Color(if (night) 0xFF141820 else 0xFF20262F),
+            text = Color(if (night) 0xFFE6EBF2 else 0xFFF4F6F9), textSoft = Color(if (night) 0xFF8590A0 else 0xFF8E99A8),
+            textSecondaryToken = Color(if (night) 0xFF748091 else 0xFF8E99A8),
+            line = Color(if (night) 0xFFF39C12 else 0xFFE67E22).copy(alpha = if (night) .22f else .30f),
+            accent = Color(if (night) 0xFFF97316 else 0xFFEA580C), accentStrong = Color(0xFFFEBF81),
+            accentSoft = Color(0xFF3C2415), success = NightStatusSuccess, danger = NightStatusDanger,
+            characterArt = true, artworkStyle = VisualStyle.MECHA, accentSub = Color(if (night) 0xFFA78BFA else 0xFF8B5CF6),
         )
         VisualStyle.SPORT -> if (night) base.copy(
             bg = Color(0xFF1D2026), bgDeep = Color(0xFF12151A),
@@ -136,33 +126,26 @@ fun styledBase(night: Boolean, style: VisualStyle): Palette {
             surfaceMuted = Color(0xFFE7E0F2), text = Color(0xFF302540),
             textSoft = Color(0xFF655773), line = Color(0xFFC4B6D8),
         )
-        VisualStyle.POMPOMPURIN -> if (night) base.copy(
-            bg = Color(0xFF241A14), bgDeep = Color(0xFF17110D),
-            surface = Color(0xFF30231A), surfaceStrong = Color(0xFF3B2A1F),
-            surfaceMuted = Color(0xFF211812), text = Color(0xFFFFF0CB),
-            textSoft = Color(0xFFD9BE8D), line = Color(0xFF65482D), characterArt = true, artworkStyle = VisualStyle.POMPOMPURIN,
-        ) else base.copy(
-            bg = Color(0xFFFFF6D7), bgDeep = Color(0xFFEAD49F),
-            surface = Color(0xFFFFF9E5), surfaceStrong = Color(0xFFFFFEF6),
-            surfaceMuted = Color(0xFFEFDEB5), text = Color(0xFF4B2C20),
-            textSoft = Color(0xFF6E5437), line = Color(0xFFDCC28C), characterArt = true, artworkStyle = VisualStyle.POMPOMPURIN,
+        VisualStyle.POMPOMPURIN -> base.copy(
+            bg = Color(if (night) 0xFF1E1814 else 0xFFF5EFE6), bgDeep = Color(if (night) 0xFF1E1814 else 0xFFF5EFE6),
+            surface = Color(if (night) 0xFF29211B else 0xFFFCF9F2), surfaceStrong = Color(if (night) 0xFF29211B else 0xFFFCF9F2),
+            surfaceMuted = Color(if (night) 0xFF29211B else 0xFFFCF9F2),
+            text = Color(if (night) 0xFFF7EFE1 else 0xFF3A2618), textSoft = Color(if (night) 0xFFB5A08B else 0xFF705947),
+            textSecondaryToken = Color(if (night) 0xFFB5A08B else 0xFF826B58),
+            line = Color(if (night) 0xFFE6C280 else 0xFF6F4E37).copy(alpha = if (night) .14f else .12f),
+            accent = Color(if (night) 0xFFEAB308 else 0xFFD99B26),
+            accentStrong = Color(if (night) 0xFFFFD46E else 0xFF795012), accentSoft = Color(if (night) 0xFF3C2D16 else 0xFFF8E2BA),
+            characterArt = true, artworkStyle = VisualStyle.POMPOMPURIN, accentSub = Color(if (night) 0xFFC68B59 else 0xFF8D5B3C),
         )
-        // 夜間維持淺色系（使用者不要深色），但改成中灰藍：卡片亮度比原本低約 25%，夜裡較不刺眼；
-        // 主文字對比仍 ≥ 9.8、次要文字 ≥ 6.5（各底色），背景亮度 0.55 仍符合「淺色」檢查。
-        VisualStyle.SPIDERMAN -> if (night) base.copy(
-            bg = Color(0xFFBCC5CF), bgDeep = Color(0xFFAEB8C4),
-            surface = Color(0xFFC9D1DA), surfaceStrong = Color(0xFFD1D8E0),
-            surfaceMuted = Color(0xFFC0C9D3), text = Color(0xFF0E1C30),
-            textSoft = Color(0xFF2A3B52), line = Color(0xFF7A8CA2),
-            // 夜間仍是淺色底：沿用深色夜間的淺粉／淺綠狀態色只有 1.5–1.9:1，改用深色狀態字
-            success = Color(0xFF2F5244), danger = Color(0xFF86302B),
-            characterArt = true, artworkStyle = VisualStyle.SPIDERMAN,
-        ) else base.copy(
-            bg = Color(0xFFF1F5FA), bgDeep = Color(0xFFDCE6F2),
-            surface = Color(0xFFFAFCFF), surfaceStrong = Color(0xFFFFFFFF),
-            surfaceMuted = Color(0xFFE2EBF5), text = Color(0xFF13263E),
-            textSoft = Color(0xFF435D7B), line = Color(0xFFA8BAD2),
-            characterArt = true, artworkStyle = VisualStyle.SPIDERMAN,
+        VisualStyle.SPIDERMAN -> base.copy(
+            bg = Color(if (night) 0xFF0E131B else 0xFFE9EEF3), bgDeep = Color(if (night) 0xFF0E131B else 0xFFE9EEF3),
+            surface = Color(if (night) 0xFF17202C else 0xFFF5F7FA), surfaceStrong = Color(if (night) 0xFF17202C else 0xFFF5F7FA),
+            surfaceMuted = Color(if (night) 0xFF17202C else 0xFFF5F7FA),
+            text = Color(if (night) 0xFFF1F5F9 else 0xFF131B26), textSoft = Color(if (night) 0xFF8FA3B8 else 0xFF526071),
+            line = Color(if (night) 0xFFE63946 else 0xFF1E3A5F).copy(alpha = if (night) .18f else .10f),
+            accent = Color(if (night) 0xFFE63946 else 0xFFC82333),
+            accentStrong = Color(if (night) 0xFFFFA3A9 else 0xFFAC1F2B), accentSoft = Color(if (night) 0xFF43242F else 0xFFFBE0E2),
+            characterArt = true, artworkStyle = VisualStyle.SPIDERMAN, accentSub = Color(if (night) 0xFF3B82F6 else 0xFF1D4E89),
         )
         VisualStyle.JAPANESE -> if (night) base.copy(
             bg = Color(0xFF24221F), bgDeep = Color(0xFF191815),
@@ -202,12 +185,13 @@ val Palette.disabledContent: Color get() = textSoft.copy(alpha = 0.85f)
 
 fun paletteFor(theme: ThemeChoice, accent: AccentTheme = AccentTheme.MIST_BLUE, style: VisualStyle = VisualStyle.ORIGINAL): Palette {
     val base = styledBase(theme == ThemeChoice.NIGHT, style)
-    val c = if (theme == ThemeChoice.NIGHT && style != VisualStyle.SPIDERMAN) accent.night else accent.day
+    if (style in setOf(VisualStyle.ORIGINAL, VisualStyle.MECHA, VisualStyle.POMPOMPURIN, VisualStyle.SPIDERMAN) && accent == style.defaultAccent) return base
+    val c = if (theme == ThemeChoice.NIGHT) accent.night else accent.day
     return base.copy(accent = Color(c.accent), accentStrong = Color(c.accentStrong), accentSoft = Color(c.accentSoft))
 }
 
 fun contrastInk(background: Color): Color {
-    val dark = Color(0xFF172333)
+    val dark = Color.Black
     return if (Contrast.ratio(Color.White.toArgb().toLong(), background.toArgb().toLong()) >=
         Contrast.ratio(dark.toArgb().toLong(), background.toArgb().toLong())) Color.White else dark
 }
@@ -218,7 +202,7 @@ fun FitTheme(palette: Palette, appearanceOverride: ThemeAppearanceOptions? = nul
     val context = androidx.compose.ui.platform.LocalContext.current
     val appearance by ThemeAppearanceStore.state.collectAsState()
     LaunchedEffect(context) { ThemeAppearanceStore.initialize(context) }
-    val scheme = if ((palette.isNight && palette.artworkStyle != VisualStyle.SPIDERMAN) || palette.artworkStyle == VisualStyle.MECHA) {
+    val scheme = if (palette.isNight || palette.artworkStyle == VisualStyle.MECHA) {
         darkColorScheme(
             primary = palette.accent, onPrimary = palette.onAccent,
             background = palette.bg, onBackground = palette.text,

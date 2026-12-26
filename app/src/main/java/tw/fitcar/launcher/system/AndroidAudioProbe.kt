@@ -22,9 +22,9 @@ class AndroidAudioProbe(private val context: Context) : AudioProbePort {
             audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }.distinct().sorted(),
             streams.filterValues { audio.isStreamMute(it) }.keys.toSet())
     }
-    override fun setMusic(target: Int) = audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-    override fun lowerMusic() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
-    override fun lowerCurrent() = audio.adjustVolume(AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+    override fun setMusic(target: Int) { error("車機音量僅允許原廠控制") }
+    override fun lowerMusic() { error("車機音量僅允許原廠控制") }
+    override fun lowerCurrent() { error("車機音量僅允許原廠控制") }
 
     /** Public ContentResolver read of the three Settings tables; nothing is written. */
     override fun settings(): SettingsSnapshot {

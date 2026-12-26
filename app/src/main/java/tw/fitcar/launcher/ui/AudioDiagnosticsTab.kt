@@ -31,11 +31,10 @@ internal fun AudioDiagnosticsTab(portOverride: AudioProbePort? = null) {
     }
     Section("音量對照檢測") {
         Hint("請停車、保持同一首音樂播放，先用原廠按鍵調到舒適音量。每項分開測，不同播放來源不能直接比較。", size = 16)
-        Hint("本次先測「系統目前音量：降低一次」即可。播放音樂、結束通話與語音播報後再按；由系統選擇音量通道，不保證等同方向盤。", size = 16)
-        Hint("每次只降低一次，不自動調回；需要時用方向盤調回。小芳與原廠按鍵觀察不送出任何音量控制。", size = 16)
-        Hint("開始觀察後，用小芳說「小聲一點」，或按原廠降低音量鍵。20 秒內不要混用其他控制。離開此檢測分頁會取消本次檢測。", size = 16)
-        Hint("0.4.25：小芳與原廠按鍵觀察另外記錄系統音量廣播，並比對觀察前後的系統設定值（只讀，不寫入）；音訊以外的設定只列名稱。", size = 16)
-        AudioProbeMethod.entries.forEach { method ->
+        Hint("本版僅提供原廠語音與原廠按鍵的唯讀觀察，不會送出音量控制。請用方向盤調整。", size = 16)
+        Hint("開始觀察後，用原廠語音說「小聲一點」，或按原廠降低音量鍵。20 秒內不要混用其他控制。離開此檢測分頁會取消本次檢測。", size = 16)
+        Hint("0.4.25：原廠語音與原廠按鍵觀察另外記錄系統音量廣播，並比對觀察前後的系統設定值（只讀，不寫入）；音訊以外的設定只列名稱。", size = 16)
+        AudioProbeMethod.entries.filter { it.observesOnly || (portOverride != null && port.allowWriteDiagnostics) }.forEach { method ->
             SecondaryButton(method.label, {
                 if (busy == null) {
                     busy = method; progress = 0; report = null; answered = null
@@ -60,7 +59,7 @@ internal fun AudioDiagnosticsTab(portOverride: AudioProbePort? = null) {
             }
             answered?.let { a -> Hint("已儲存：${AudioVerdicts.of(r, a).status.label}。這是聽感紀錄，不代表程式已修復。", size = 16) }
         }
-        Hint("完成後到「匯出報告」儲存文字檔，再提供報告分析。不錄音、不抓小芳語音內容，不含藍牙位址或裝置序號。", size = 16)
+        Hint("完成後到「匯出報告」儲存文字檔，再提供報告分析。不錄音、不抓原廠語音語音內容，不含藍牙位址或裝置序號。", size = 16)
     }
     AudioProbeMethod.entries.mapNotNull { results["audio_probe_${it.name}"] }.forEach { ResultCard(it, null) }
 }

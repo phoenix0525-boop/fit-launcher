@@ -57,7 +57,7 @@ object GestureTest {
             (if (appSaw) "App 有收到這個手勢的觸控。" else "App 沒收到這個手勢的觸控（被系統先攔截，或手勢未做完整）。")
         return if (changed) {
             CheckResult(kind.id, "操作", "手勢：${kind.label}（原車機＝${kind.expect}）", Status.INFO, f + "Android 數值符合預期方向，但不代表實際聲音或已確認系統層級處理。",
-                "請另外確認實際聲音，並以音量檢測對照小芳及原廠按鍵；不能單憑數值判定驅動來源。")
+                "請另外確認實際聲音，並以音量檢測對照系統語音及原廠按鍵；不能單憑數值判定驅動來源。")
         } else {
             CheckResult(kind.id, "操作", "手勢：${kind.label}（原車機＝${kind.expect}）", Status.INFO, f + "Android 數值未呈現預期變化；無法判定原廠實際音量或手勢來源。",
                 "若實際聲音有變、Android 數值未變，請記錄兩者差異；不能因此判定手勢只存在原廠桌面。")
@@ -243,7 +243,7 @@ val MANUAL_ITEMS = listOf(
     ManualItem("m_player_morphe", "音樂", "Morphe Music 播放一致性", "從實際安裝清單選擇 Morphe Music，播放歌曲，確認卡片名稱、歌名、播放／暫停／切歌對象與報告一致；另測固定與跟隨模式。", "記錄實際套件、歌曲與不一致的控制。"),
     ManualItem("m_reverse", "手動檢查", "倒車影像", "車機桌面為預設桌面時打 R 檔。", "倒車畫面被蓋住或延遲：立即改回原廠桌面，回報給 AI 處理（最高優先）。"),
     ManualItem("m_home", "手動檢查", "Home 鍵", "在導航王、KKBOX 中按 Home 鍵或面板 Home。", "沒回到 車機桌面：記下按鍵位置，下一版處理。"),
-    ManualItem("m_desktop_volume", "手動檢查", "桌面音量控制（實際聲音）", "桌面音量已有聲音不變的實測；本入口改開只讀觀察，配合原廠按鍵／小芳記錄差異，不需重複舊的三種調整。", "數字變但聲音不變：標記有問題並記錄原廠音量鍵是否正常；Android 數值不能代表原廠主機音量。"),
+    ManualItem("m_desktop_volume", "手動檢查", "桌面音量控制（實際聲音）", "桌面音量已有聲音不變的實測；本入口改開只讀觀察，配合原廠按鍵／系統語音記錄差異，不需重複舊的三種調整。", "數字變但聲音不變：標記有問題並記錄原廠音量鍵是否正常；Android 數值不能代表原廠主機音量。"),
     ManualItem("m_wheel", "手動檢查", "方向盤按鍵", "在 車機桌面與導航中按切歌、音量、語音鍵。", "在 車機桌面失效：記下哪個鍵，配合按鍵測試結果處理。"),
     ManualItem("m_shield", "手動檢查", "神盾浮動窗", "開神盾後回到 車機桌面，看浮動窗與警示音。", "浮動窗消失：到神盾的「顯示在其他應用程式上層」開啟。"),
     ManualItem("m_headlight", "手動檢查", "車燈調光", "夜間開關大燈，確認是否依預期變暗、關燈恢復，且沒有反覆跳動。", "完全不變：比較原廠桌面與原廠車燈調光設定；反覆跳動：關閉 車機桌面亮度排程後重測。日夜主題與背光分開判定。"),
@@ -294,9 +294,13 @@ object Report {
         sb.appendLine("（報告不含序號、IMEI 等裝置識別碼）")
         if (includeNavSnapshots) {
             val snapshots = tw.fitcar.launcher.nav.NavNotificationSnapshotStore.shared.snapshotArray()
-            if (snapshots.length() > 0) {
-                sb.appendLine("\n【導航通知原始文字快照（可能含路名與目的地，請自行確認後分享）】")
-                sb.appendLine(org.json.JSONObject().put("navNotificationSnapshots", snapshots).toString(2))
+            val foreground = tw.fitcar.launcher.system.ForegroundHistoryStore.shared.snapshotArray()
+            if (snapshots.length() > 0 || foreground.length() > 0) {
+                val json = org.json.JSONObject()
+                if (snapshots.length() > 0) json.put("navNotificationSnapshots", snapshots)
+                if (foreground.length() > 0) json.put("recentForegroundEvents", foreground)
+                sb.appendLine("\n【導航通知與前景套件驗收資料（可能含路名與目的地，請確認後分享）】")
+                sb.appendLine(json.toString(2))
             }
         }
         return sb.toString()

@@ -4,15 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SettingsSectionsTest {
-    @Test fun elevenSectionsInFourGroupsInFrequencyOrder() {
-        assertEquals(listOf("日常", "初次設定", "維護", "診斷"), SettingsSections.GROUPS.map { it.title })
+    @Test fun elevenSectionsInFiveGroups() {
+        assertEquals(listOf("外觀與主題", "導航與音樂", "桌面與捷徑", "系統與權限", "維護與關於"), SettingsSections.GROUPS.map { it.title })
         assertEquals(11, SettingsSections.ALL.size)
         assertEquals(SettingsSections.ALL.toSet().size, SettingsSections.ALL.size)
         assertEquals(SettingsSections.APPEARANCE, SettingsSections.ALL.first())
         assertEquals(SettingsSections.ABOUT, SettingsSections.ALL.last())
     }
     @Test fun groupLabelsSitOnFirstSectionOfEachGroup() {
-        assertEquals(mapOf(0 to "日常", 6 to "初次設定", 8 to "維護", 9 to "診斷"), SettingsSections.GROUP_LABELS)
+        assertEquals(mapOf(0 to "外觀與主題", 2 to "導航與音樂", 4 to "桌面與捷徑", 6 to "系統與權限", 8 to "維護與關於"), SettingsSections.GROUP_LABELS)
     }
     @Test fun technicalNamesAreGoneAndLegacyNamesStillResolve() {
         listOf("App 綁定", "權限", "啟動設定", "返回原廠桌面", "實機資訊").forEach { assertFalse(it in SettingsSections.ALL) }

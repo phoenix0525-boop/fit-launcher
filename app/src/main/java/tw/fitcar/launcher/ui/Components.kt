@@ -35,14 +35,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.semantics.semantics
 
 /**
@@ -80,6 +78,8 @@ internal fun ThemeArtwork(size: Dp = 64.dp, pose: ThemeArtPose = ThemeArtPose.SH
         if (spider) pose.spiderDescription else pose.description, Modifier.size(size).clip(RadiusSm))
 }
 
+internal val LocalCockpitIntegrated = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** 原型的卡片：細分隔線、適度圓角、無陰影特效。 */
 @Composable
 fun FitCard(
@@ -95,7 +95,7 @@ fun FitCard(
     val mecha = p.artworkStyle == VisualStyle.MECHA
     val shape = if (mecha) androidx.compose.foundation.shape.CutCornerShape(12.dp) else RadiusLg
     // 0.4.42：平面材質、低陰影與一致細邊。機甲維持原本的切角與飾條。
-    val frame = modifier.softShadow(p, shape, actualOpacity).clip(shape)
+    val frame = if (LocalCockpitIntegrated.current) modifier.semantics { this[CardOpacityKey] = 1f } else modifier.softShadow(p, shape, actualOpacity).clip(shape)
          .semantics { this[CardOpacityKey] = actualOpacity }
         .then(if (mecha) Modifier.background(p.surface.copy(alpha = actualOpacity)).border(1.dp, p.line, shape).mechaTrim(p.line)
             else Modifier.background(p.cardBrush(actualOpacity)).border(1.dp, p.cardEdge(), shape))
@@ -163,20 +163,13 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     }
 }
 
-/** 圖示點陣圖快取：同一個 Drawable 只轉換一次，切頁與返回主畫面不再重算。 */
-private object IconCache {
-    private val cache = android.util.LruCache<Drawable, ImageBitmap>(160)
-    fun get(d: Drawable): ImageBitmap? = cache.get(d)
-    fun put(d: Drawable, b: ImageBitmap) { cache.put(d, b) }
-}
-
+/** Component-level icon cache with asynchronous conversion. */
 @Composable
-fun AppIcon(drawable: Drawable?, size: Dp, modifier: Modifier = Modifier) {
-    // 轉點陣圖改在背景執行緒，第一次開「所有 App」或翻捷徑頁時不卡主執行緒
-    val bitmap: ImageBitmap? by androidx.compose.runtime.produceState(drawable?.let { IconCache.get(it) }, drawable) {
+fun AppIcon(drawable: Drawable?, size: Dp, modifier: Modifier = Modifier, component: android.content.ComponentName? = null) {
+    val bitmap: ImageBitmap? by androidx.compose.runtime.produceState(component?.let { tw.fitcar.launcher.data.AppIconCache.get(it) }, component, drawable) {
         val d = drawable ?: run { value = null; return@produceState }
-        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            try { d.toBitmap(192, 192).asImageBitmap().also { IconCache.put(d, it) } } catch (e: Exception) { null }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            tw.fitcar.launcher.data.AppIconCache.rounded(component, d)
         }
     }
     val renderedBitmap = bitmap

@@ -9,6 +9,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +28,21 @@ object AppUpdates {
     private val mutable = MutableStateFlow(UpdateState())
     val state = mutable.asStateFlow()
     private val mutex = Mutex()
+    fun cleanupExpired(context: Context) {
+        val app = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            if (!mutex.tryLock()) return@launch
+            try {
+                val now = System.currentTimeMillis()
+                File(app.filesDir, "updates").listFiles()?.forEach { file ->
+                    if (file.isFile && expiredUpdateApk(file.name, file.lastModified(), now)) {
+                        if (file.delete() && mutable.value.downloaded == file)
+                            mutable.value = mutable.value.copy(downloaded = null)
+                    }
+                }
+            } finally { mutex.unlock() }
+        }
+    }
     fun preferences(context: Context) = context.getSharedPreferences("app_updates", Context.MODE_PRIVATE)
     fun auto(context: Context) = preferences(context).getBoolean("automatic", true)
     @Suppress("DEPRECATION")
@@ -147,3 +164,7 @@ object AppUpdates {
         } catch (_: Exception) { mutable.value = mutable.value.copy(message = "無法開啟安裝程式，請確認系統允許安裝更新。") }
     }
 }
+
+internal fun expiredUpdateApk(name: String, modifiedAt: Long, now: Long): Boolean =
+    name.endsWith(".apk", ignoreCase = true) && modifiedAt > 0L &&
+        now - modifiedAt >= 7 * 24 * 60 * 60_000L

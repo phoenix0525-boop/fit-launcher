@@ -6,6 +6,7 @@ import org.junit.Test
 
 class CurrentVolumeProbeTest {
     private class Port : AudioProbePort {
+            override val allowWriteDiagnostics = true
         var reading = AudioReading(mapOf("MUSIC" to 36), 0, 36, false, 0, true, listOf(2))
         val calls = mutableListOf<String>()
         var reject = false

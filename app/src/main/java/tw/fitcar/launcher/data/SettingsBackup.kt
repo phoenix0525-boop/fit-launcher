@@ -9,7 +9,7 @@ object SettingsBackup {
     private val component = Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+/[A-Za-z0-9_.$]+")
     val groups = setOf("fit_launcher", "theme_appearance", "map_preferences", "desktop_dimming")
     fun known(group: String, key: String): Boolean = when (group) {
-        "fit_launcher" -> key in setOf("start_desktop_on_boot", "auto_schedule", "auto_theme", "manual_theme", "manual_brightness", "smooth_transition", "bind_navigation", "bind_music", "bind_shield", "experimental_split", "split_navigation_side", "media_mode", "shortcut_pages", "accent_theme", "visual_style", "home_address", "work_address", "speed_alert_kmh", "sleep_minutes") || Regex("fav_[1-3]_(label|address)").matches(key) || Regex("shortcut_([0-9]|1[0-9]|2[0-3])").matches(key) || Regex("period_(day|dusk|night)_(start|end|brightness)").matches(key)
+        "fit_launcher" -> key in setOf("start_desktop_on_boot", "auto_schedule", "auto_theme", "manual_theme", "manual_brightness", "smooth_transition", "bind_navigation", "bind_music", "bind_shield", "experimental_split", "split_navigation_side", "media_mode", "shortcut_pages", "accent_theme", "visual_style", "home_address", "work_address", "home_lat", "home_lng", "work_lat", "work_lng", "navigation_clipboard_compatibility", "speed_alert_kmh", "sleep_minutes") || Regex("fav_[1-3]_(label|address|lat|lng)").matches(key) || Regex("shortcut_([0-9]|1[0-9]|2[0-3])").matches(key) || Regex("period_(day|dusk|night)_(start|end|brightness)").matches(key)
         "theme_appearance" -> key in setOf("full", "small", "clarity", "keep_driving_transparency")
         "map_preferences" -> key == "auto_zoom"
         "desktop_dimming" -> key in setOf("auto", "percent")
@@ -32,6 +32,11 @@ object SettingsBackup {
             k == "accent_theme" -> choice(tw.fitcar.launcher.ui.AccentTheme.entries.map { it.id }.toSet())
             k == "visual_style" -> choice(tw.fitcar.launcher.ui.VisualStyle.entries.map { it.id }.toSet())
             k == "sleep_minutes" -> { require(v is Int && v in tw.fitcar.launcher.system.SleepPolicy.CHOICES) { "睡眠分鐘數不支援" } }
+            k.endsWith("_lat") || k.endsWith("_lng") -> {
+                val coordinate = (v as? String)?.toDoubleOrNull()
+                val bound = if (k.endsWith("_lat")) 90.0 else 180.0
+                require(coordinate != null && coordinate.isFinite() && coordinate in -bound..bound) { "座標格式不正確" }
+            }
             k.startsWith("fav_") && k.endsWith("_label") -> require(v is String && v.length <= 40 && !v.contains('\u0000')) { "目的地名稱長度或格式不正確" }
             k.startsWith("fav_") && k.endsWith("_address") -> require(v is String && v.length <= 500 && !v.contains('\u0000')) { "地址長度或格式不正確" }
             k == "home_address" || k == "work_address" -> require(v is String && v.length <= 500 && !v.contains('\u0000')) { "地址長度或格式不正確" }

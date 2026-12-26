@@ -14,6 +14,7 @@ class AdaptiveLayoutTest {
         assertEquals(HomeArrangement.TWO_COLUMN, s.arrangement)
         assertFalse(s.compactChrome)
         assertTrue(s.showLocationCard)
+        assertEquals(.62f, s.mapWeight / (s.mapWeight + s.sideWeight), .001f)
     }
 
     @Test fun common1024x600_isTwoColumnCompactChrome() {

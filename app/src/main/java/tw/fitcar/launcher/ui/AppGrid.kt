@@ -157,7 +157,7 @@ private fun AppTile(app: AppEntry, selected: Boolean, onSelect: (AppEntry) -> Un
                 .background(p.surfaceStrong).border(1.dp, p.line, RadiusLg),
             contentAlignment = Alignment.Center,
         ) {
-            AppIcon(app.icon, maxWidth * 0.72f)
+            AppIcon(app.icon, maxWidth * 0.72f, component = app.component)
         }
         Spacer(Modifier.height(10.dp))
         // 不顯示套件名稱（開發用資訊）；名稱加大

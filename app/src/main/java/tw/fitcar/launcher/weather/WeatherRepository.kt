@@ -10,6 +10,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.collect
+import tw.fitcar.launcher.system.NetworkAvailability
+import tw.fitcar.launcher.system.SystemStatusMonitor
 import org.json.JSONArray
 import org.json.JSONObject
 import tw.fitcar.launcher.system.GpsSpeed
@@ -26,6 +33,7 @@ data class WeatherUiState(
     val current: NearestStation? = null,
     val updatedAtMillis: Long = 0L,
     val loading: Boolean = false,
+    val offline: Boolean = false,
     val error: String? = null,
     val history: List<DayRecord> = emptyList(),
 )
@@ -45,6 +53,8 @@ object WeatherRepository {
     val state: StateFlow<WeatherUiState> = _state.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
+    private var networkJob: Job? = null
+    @Volatile private var active = false
     private var lastFetchElapsed = 0L
     private var loaded = false
 
@@ -74,8 +84,39 @@ object WeatherRepository {
         if (k.isNotEmpty() && _state.value.enabled) refresh(context, force = true)
     }
 
+    fun stop() {
+        active = false
+        networkJob?.cancel()
+        networkJob = null
+        job?.cancel()
+        job = null
+        _state.value = _state.value.copy(loading = false)
+    }
+
+    private fun monitor(context: Context) {
+        active = true
+        if (networkJob?.isActive == true) return
+        networkJob = scope.launch {
+            SystemStatusMonitor.state.map { it.internet }.distinctUntilChanged().drop(1).collect { online ->
+                if (!active) return@collect
+                if (!online) {
+                    job?.cancel()
+                    job = null
+                    _state.value = _state.value.copy(offline = true, loading = false, error = null)
+                } else refresh(context, force = true)
+            }
+        }
+    }
+
+    @Synchronized
     fun refresh(context: Context, force: Boolean = false) {
         load(context)
+        monitor(context.applicationContext)
+        if (!NetworkAvailability.isOnline(context)) {
+            _state.value = _state.value.copy(offline = true, loading = false, error = null)
+            return
+        }
+        _state.value = _state.value.copy(offline = false)
         val s = _state.value
         if (!s.enabled) return
         val key = sp(context).getString("key", null)
@@ -91,10 +132,15 @@ object WeatherRepository {
                 val stations = parseStations(download(key))
                 if (stations.isEmpty()) throw IllegalStateException("資料格式不符或沒有測站資料")
                 stations
+            } catch (e: java.util.concurrent.CancellationException) { throw e
             } catch (e: Exception) {
-                _state.value = _state.value.copy(loading = false, error = "天氣更新失敗：${e.message ?: e.javaClass.simpleName}")
+                if (!active) return@launch
+                if (!NetworkAvailability.isOnline(app)) _state.value = _state.value.copy(offline = true, loading = false, error = null)
+                else _state.value = _state.value.copy(loading = false, error = "天氣更新失敗：請稍後重試")
                 return@launch
             }
+            coroutineContext.ensureActive()
+            if (!active || !NetworkAvailability.isOnline(app)) return@launch
             val gps = GpsSpeed.state.value
             val nearest = WeatherLogic.nearest(result, gps.latitude, gps.longitude)
             if (nearest == null) {

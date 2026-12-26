@@ -31,7 +31,10 @@ object AppCatalog {
     private var registered = false
 
     private val packageReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = refresh(context, force = true)
+        override fun onReceive(context: Context, intent: Intent) {
+            AppIconCache.invalidate(intent.data?.schemeSpecificPart)
+            refresh(context, force = true)
+        }
     }
 
     fun start(context: Context) {

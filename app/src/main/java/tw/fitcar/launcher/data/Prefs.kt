@@ -37,6 +37,11 @@ data class LauncherState(
     /** 常用地點（回家／去公司），交給導航 App 的地址文字。 */
     val homeAddress: String? = null,
     val workAddress: String? = null,
+    val homeLat: Double? = null,
+    val homeLng: Double? = null,
+    val workLat: Double? = null,
+    val workLng: Double? = null,
+    val navigationClipboardCompatibility: Boolean = false,
     /** 自訂超速提醒門檻（km/h），0 = 關閉。只比對 GPS 車速。 */
     val speedAlertKmh: Int = 0,
     val startOnBoot: Boolean = false,
@@ -109,11 +114,18 @@ class Prefs private constructor(context: Context) {
             ),
             homeAddress = sp.getString("home_address", null),
             workAddress = sp.getString("work_address", null),
+            homeLat = sp.getString("home_lat", null)?.toDoubleOrNull(),
+            homeLng = sp.getString("home_lng", null)?.toDoubleOrNull(),
+            workLat = sp.getString("work_lat", null)?.toDoubleOrNull(),
+            workLng = sp.getString("work_lng", null)?.toDoubleOrNull(),
+            navigationClipboardCompatibility = sp.getBoolean("navigation_clipboard_compatibility", false),
             speedAlertKmh = tw.fitcar.launcher.system.SpeedAlert.clampThreshold(sp.getInt("speed_alert_kmh", 0)),
             favorites = tw.fitcar.launcher.nav.FavoritePlaces.normalize(List(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { i ->
                 tw.fitcar.launcher.nav.FavoritePlaces.clean(
                     sp.getString(tw.fitcar.launcher.nav.FavoritePlaces.labelKey(i), null),
-                    sp.getString(tw.fitcar.launcher.nav.FavoritePlaces.addressKey(i), null), i)
+                    sp.getString(tw.fitcar.launcher.nav.FavoritePlaces.addressKey(i), null), i,
+                    sp.getString(tw.fitcar.launcher.nav.FavoritePlaces.latKey(i), null)?.toDoubleOrNull(),
+                    sp.getString(tw.fitcar.launcher.nav.FavoritePlaces.lngKey(i), null)?.toDoubleOrNull())
             }),
             sleepMinutes = tw.fitcar.launcher.system.SleepPolicy.clamp(sp.getInt("sleep_minutes", 0)),
         )
@@ -147,10 +159,17 @@ class Prefs private constructor(context: Context) {
             putBoolean("character_themes_unlocked", s.characterThemesUnlocked)
             putOrRemove("home_address", s.homeAddress)
             putOrRemove("work_address", s.workAddress)
+            val home = tw.fitcar.launcher.nav.PlaceCoordinates.from(s.homeLat, s.homeLng)
+            val work = tw.fitcar.launcher.nav.PlaceCoordinates.from(s.workLat, s.workLng)
+            putOrRemove("home_lat", home?.lat?.toString()); putOrRemove("home_lng", home?.lng?.toString())
+            putOrRemove("work_lat", work?.lat?.toString()); putOrRemove("work_lng", work?.lng?.toString())
+            putBoolean("navigation_clipboard_compatibility", s.navigationClipboardCompatibility)
             putInt("speed_alert_kmh", tw.fitcar.launcher.system.SpeedAlert.clampThreshold(s.speedAlertKmh))
             tw.fitcar.launcher.nav.FavoritePlaces.normalize(s.favorites).forEachIndexed { i, f ->
                 putOrRemove(tw.fitcar.launcher.nav.FavoritePlaces.labelKey(i), f?.label)
                 putOrRemove(tw.fitcar.launcher.nav.FavoritePlaces.addressKey(i), f?.address)
+                putOrRemove(tw.fitcar.launcher.nav.FavoritePlaces.latKey(i), f?.lat?.toString())
+                putOrRemove(tw.fitcar.launcher.nav.FavoritePlaces.lngKey(i), f?.lng?.toString())
             }
             putInt("sleep_minutes", tw.fitcar.launcher.system.SleepPolicy.clamp(s.sleepMinutes))
         }.apply()

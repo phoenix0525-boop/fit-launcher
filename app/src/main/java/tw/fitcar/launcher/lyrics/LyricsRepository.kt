@@ -41,12 +41,14 @@ object LyricsRepository {
         enabled.value = value
     }
     private fun normalize(value: String) = value.trim().lowercase().replace(Regex("\\s+"), " ")
-    suspend fun lookup(title: String?, artist: String?, album: String?, durationMs: Long): LyricsResult = withContext(Dispatchers.IO) {
+    suspend fun lookup(context: Context, title: String?, artist: String?, album: String?, durationMs: Long): LyricsResult = withContext(Dispatchers.IO) {
         if (!enabled.value) return@withContext LyricsResult("桌面歌詞未啟用")
         if (title.isNullOrBlank() || artist.isNullOrBlank()) return@withContext LyricsResult("缺少歌名或歌手，無法查詢歌詞")
         val key = listOf(title, artist, album.orEmpty(), durationMs.toString()).joinToString("\u0000")
         mutex.withLock {
-            cache[key]?.let { return@withLock it }
+            val online = tw.fitcar.launcher.system.NetworkAvailability.isOnline(context)
+            cache[key]?.let { return@withLock if (online) it else it.copy(status = "離線 · ${it.status}") }
+            if (!online) return@withLock LyricsResult("離線 · 尚無快取歌詞")
             if (SystemClock.elapsedRealtime() < blockedUntil) return@withLock LyricsResult("歌詞服務暫時限制查詢，稍後再試")
             coroutineContext.ensureActive()
             val uri = Uri.parse("https://lrclib.net/api/get").buildUpon().appendQueryParameter("track_name", title).appendQueryParameter("artist_name", artist)
@@ -86,7 +88,7 @@ object LyricsRepository {
                 if (c.responseCode == 200 || c.responseCode == 404) { cache[key] = result; while (cache.size > 30) cache.remove(cache.keys.first()) }
                 result
             } catch (e: java.util.concurrent.CancellationException) { throw e }
-            catch (_: Exception) { LyricsResult("歌詞連線失敗，保留歌曲資訊") }
+            catch (_: Exception) { LyricsResult(if (tw.fitcar.launcher.system.NetworkAvailability.isOnline(context)) "歌詞連線失敗，保留歌曲資訊" else "離線 · 保留歌曲資訊") }
             finally { c.disconnect() }
         }
     }

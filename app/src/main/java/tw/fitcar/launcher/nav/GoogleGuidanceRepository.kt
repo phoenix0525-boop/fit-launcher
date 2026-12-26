@@ -1,6 +1,7 @@
 package tw.fitcar.launcher.nav
 
-import android.app.Notification
+import android.os.Handler
+import android.os.Looper
 import android.content.Context
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
@@ -21,60 +22,118 @@ data class GoogleGuidanceState(
         GuidanceFreshness.isFresh(receivedElapsed, now, connected, GuidanceFreshness.distanceMeters(guidance.distance), speedKmh)
 }
 
-/** Only the explicitly selected Google Maps package is read; text stays in process memory. */
+/** Compatible state API now serving only the selected, verified navigation provider. */
 object GoogleGuidanceRepository {
     private val mutable = MutableStateFlow(GoogleGuidanceState())
     val state = mutable.asStateFlow()
-    fun connection(connected: Boolean) {
-        mutable.value = if (connected) mutable.value.copy(connected = true) else GoogleGuidanceState()
+    private val handler by lazy { Handler(Looper.getMainLooper()) }
+    private val throttler = NavUpdateThrottler()
+    private var pending: GoogleGuidanceState? = null
+    private var selected: String? = null
+    private val publishPending = Runnable {
+        synchronized(this) {
+            val value = pending
+            pending = null
+            if (value != null && value.guidance != null && value.fresh() && value.postedAt >= mutable.value.postedAt)
+                publish(value, SystemClock.elapsedRealtime())
+        }
     }
-    fun clear() { mutable.value = GoogleGuidanceState(connected = mutable.value.connected) }
 
-    private fun candidate(context: Context, sbn: StatusBarNotification): Boolean = GoogleNavigation.isSelected(context) &&
-        sbn.packageName == GoogleNavigation.PACKAGE && (sbn.isOngoing || sbn.notification.category == Notification.CATEGORY_NAVIGATION)
+    @Synchronized
+    fun connection(connected: Boolean) {
+        if (connected) mutable.value = mutable.value.copy(connected = true)
+        else {
+            clear()
+            mutable.value = GoogleGuidanceState()
+            selected = null
+        }
+    }
+    @Synchronized
+    fun clear() {
+        handler.removeCallbacks(publishPending)
+        pending = null
+        throttler.clear()
+        mutable.value = GoogleGuidanceState(connected = mutable.value.connected)
+    }
+
+    private fun selectedProvider(context: Context): String? {
+        val next = NavNotificationRouter.selectedPackage(context)
+        if (selected != next) {
+            clear()
+            selected = next
+        }
+        return next
+    }
 
     private fun read(context: Context, sbn: StatusBarNotification): GoogleGuidanceState? {
-        if (!candidate(context, sbn)) return null
-        val n = sbn.notification
-        val e = n.extras
-        // Big text may be present but blank; some Maps versions put the road in text lines.
-        val bodies = (listOf(e.getCharSequence(Notification.EXTRA_BIG_TEXT), e.getCharSequence(Notification.EXTRA_TEXT)) +
-            e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES).orEmpty().take(8))
-            .mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotBlank) }.distinct()
-        val g = GoogleGuidance.parse(e.getCharSequence(Notification.EXTRA_TITLE),
-            bodies.joinToString(" · "), e.getCharSequence(Notification.EXTRA_SUB_TEXT),
-            navigationCategory = n.category == Notification.CATEGORY_NAVIGATION)
-        if (g == null && n.category != Notification.CATEGORY_NAVIGATION) return null
+        val banner = NavNotificationRouter.read(context, sbn) ?: return null
         val age = System.currentTimeMillis() - sbn.postTime
-        // 重新掃描（例如回到桌面）沿用通知真正的發布時間，不把舊提示當新的，也不因重掃就直接判為過期；
-        // 是否仍可信交給 GuidanceFreshness 依車速與距離判斷。時鐘異常（未來時間）才視為無效。
         val received = if (age < -5000) 0L
             else (SystemClock.elapsedRealtime() - age.coerceAtLeast(0)).coerceAtLeast(1)
-        return GoogleGuidanceState(mutable.value.connected, true, g, received, sbn.key, sbn.postTime)
+        return GoogleGuidanceState(mutable.value.connected, true, banner.asGuidance(), received, sbn.key, sbn.postTime)
     }
-
-    fun posted(context: Context, sbn: StatusBarNotification) {
-        if (!GoogleNavigation.isSelected(context) || sbn.packageName != GoogleNavigation.PACKAGE) return
-        val next = read(context, sbn)
-        if (next == null) {
-            if (mutable.value.notificationKey == sbn.key) clear()
-            return
+    private fun publish(next: GoogleGuidanceState, now: Long) {
+        mutable.value = next
+        next.guidance?.let { throttler.published(NavBannerState.from(it), now) }
+    }
+    private fun accept(next: GoogleGuidanceState) {
+        val banner = next.guidance?.let { NavBannerState.from(it) } ?: return
+        if (next.postedAt < maxOf(mutable.value.postedAt, pending?.postedAt ?: 0L)) return
+        // Rescans and duplicates never refresh old text. A replacement key cannot inherit an old turn.
+        if (mutable.value.notificationKey != next.notificationKey) {
+            pending = null
+            handler.removeCallbacks(publishPending)
+            throttler.clear()
         }
-        mutable.value = GuidanceUpdates.posted(mutable.value, next)
+        val now = SystemClock.elapsedRealtime()
+        when (throttler.decide(banner, now)) {
+            NavUpdateThrottler.Decision.PUBLISH -> {
+                handler.removeCallbacks(publishPending)
+                pending = null
+                publish(next, now)
+            }
+            NavUpdateThrottler.Decision.DEFER -> {
+                pending = next
+                handler.removeCallbacks(publishPending)
+                handler.postDelayed(publishPending, throttler.remainingMs(now))
+            }
+            NavUpdateThrottler.Decision.IGNORE -> {
+                // If a distance returns to the displayed value before the delay ends, discard older queued distance.
+                handler.removeCallbacks(publishPending)
+                pending = null
+            }
+        }
     }
 
+    @Synchronized
+    fun posted(context: Context, sbn: StatusBarNotification) {
+        if (sbn.packageName != selectedProvider(context)) return
+        val next = read(context, sbn) ?: return
+        accept(next)
+    }
+
+    @Synchronized
     internal fun replaceSnapshot(context: Context, notifications: List<StatusBarNotification>) {
-        if (!GoogleNavigation.isSelected(context)) { clear(); return }
-        val next = notifications.mapNotNull { read(context, it) }
-        mutable.value = GuidanceUpdates.snapshot(mutable.value, next)
+        val pkg = selectedProvider(context)
+        if (pkg == null) { clear(); return }
+        val candidates = notifications.asSequence().filter { it.packageName == pkg }.mapNotNull {
+            try { read(context, it) } catch (_: RuntimeException) { null }
+        }.toList()
+        val next = NavStateArbiter.latest(candidates)
+        if (next == null) clear() else accept(next)
     }
 
     fun rescan(service: NotificationListenerService, excludedKey: String? = null) {
-        if (!GoogleNavigation.isSelected(service)) { clear(); return }
+        if (!NavNotificationRouter.isSelected(service)) { clear(); return }
         val notifications = try { service.activeNotifications } catch (_: SecurityException) { connection(false); return }
         replaceSnapshot(service, notifications.orEmpty().filter { it.key != excludedKey })
     }
+
+    @Synchronized
     fun removed(service: NotificationListenerService, sbn: StatusBarNotification) {
-        if (sbn.key == mutable.value.notificationKey) rescan(service, sbn.key)
+        if (sbn.key == mutable.value.notificationKey || sbn.key == pending?.notificationKey) {
+            clear()
+            rescan(service, sbn.key)
+        }
     }
 }

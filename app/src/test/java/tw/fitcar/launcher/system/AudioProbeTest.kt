@@ -6,6 +6,7 @@ import org.junit.Test
 
 class AudioProbeTest {
     private class Port(var value: Int = 36, val fixed: Boolean = false, val fail: Boolean = false, val ignore: Boolean = false) : AudioProbePort {
+            override val allowWriteDiagnostics = true
         var writes = 0
         override fun read() = AudioReading(mapOf("MUSIC" to value, "SYSTEM" to 7), 0, 40, fixed, 0, true, listOf(2))
         override fun setMusic(target: Int) { writes++; if (fail) throw SecurityException(); if (!ignore) value = target }
@@ -15,6 +16,21 @@ class AudioProbeTest {
     private fun run(method: AudioProbeMethod, port: Port, wait: (Long) -> Unit = {}): AudioProbeReport = runBlocking {
         var clock = 0L
         AudioProbe.run(method, port, pause = { clock += it; wait(it) }, clock = { clock })
+    }
+    @Test fun productionReadOnlyPortNeverSendsLegacyAudioRequests() = runBlocking {
+        var writes = 0
+        val p = object : AudioProbePort {
+            override fun read() = AudioReading(mapOf("MUSIC" to 36), 0, 40, false, 0, true, listOf(2))
+            override fun setMusic(target: Int) { writes++ }
+            override fun lowerMusic() { writes++ }
+            override fun lowerCurrent() { writes++ }
+        }
+        for (method in listOf(AudioProbeMethod.ABSOLUTE, AudioProbeMethod.RELATIVE, AudioProbeMethod.CURRENT)) {
+            val result = AudioProbe.run(method, p, pause = {}, clock = { 0L })
+            assertFalse(result.requestAttempted)
+            assertNotNull(result.skipReason)
+        }
+        assertEquals(0, writes)
     }
     @Test fun observationNeverWritesAndDoesNotClaimHardwareCause() {
         val p = Port()
@@ -71,6 +87,7 @@ class AudioProbeTest {
     }
     @Test fun unavailableReadCannotLookLikeNormalVolume() = runBlocking {
         val p = object : AudioProbePort {
+            override val allowWriteDiagnostics = true
             override fun read(): AudioReading = throw SecurityException()
             override fun setMusic(target: Int) = fail("write after failed baseline")
             override fun lowerMusic() = fail("write after failed baseline")

@@ -7,7 +7,7 @@ import tw.fitcar.launcher.check.Status
 enum class AudioProbeMethod(val label: String) {
     ABSOLUTE("桌面絕對設定：降低一格"), RELATIVE("桌面相對調整：降低一格"),
     CURRENT("系統目前音量：降低一次"),
-    ASSISTANT("小芳／小方：20 秒觀察"), KEYS("原廠按鍵：20 秒觀察");
+    ASSISTANT("原廠語音：20 秒觀察"), KEYS("原廠按鍵：20 秒觀察");
     val observesOnly get() = this == ASSISTANT || this == KEYS
 }
 
@@ -20,6 +20,8 @@ data class AudioReading(val streams: Map<String, Int>, val minimumMusic: Int, va
 }
 data class AudioProbeSample(val elapsedMs: Long, val reading: AudioReading)
 interface AudioProbePort {
+    /** Only injectable test fakes may explicitly enable legacy control simulation. */
+    val allowWriteDiagnostics: Boolean get() = false
     fun read(): AudioReading
     fun setMusic(target: Int)
     fun lowerMusic()
@@ -76,6 +78,9 @@ object AudioProbe {
         try {
             sample()
             val before = samples.first().reading
+            if (!method.observesOnly && !port.allowWriteDiagnostics) {
+                return AudioProbeReport(method, samples, skipReason = "原廠音量由原廠主機控制；本版僅提供唯讀觀察。")
+            }
             if (method == AudioProbeMethod.CURRENT && (before.fixed || before.mode != 0 || !before.musicActive || before.music <= before.minimumMusic)) {
                 return AudioProbeReport(method, samples, skipReason = "需非固定音量、一般音訊模式且有音樂播放，Android媒體數值須高於最低值；請結束通話或語音播報後再測。")
             }
@@ -110,7 +115,7 @@ enum class AudibleAnswer(val label: String) { QUIETER("有變小"), UNCHANGED("�
  * 把一次音量檢測與使用者聽感合成為檢測結果。Android 數值只當旁證：
  * - 本程式實際送出控制、使用者回報「沒有變化」→ 有問題（不能被 0 問題掩蓋）。
  * - 尚未回報或不確定 → 待測試，不算正常。
- * - 觀察原廠按鍵／小芳時本程式沒有送出控制，結果只記錄為資訊。
+ * - 觀察原廠按鍵／原廠語音時本程式沒有送出控制，結果只記錄為資訊。
  */
 data class AudioVerdict(val status: Status, val finding: String, val suggestion: String)
 

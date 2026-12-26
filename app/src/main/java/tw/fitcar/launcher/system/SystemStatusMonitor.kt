@@ -57,18 +57,9 @@ object SystemStatusMonitor {
         if (callback == null) {
             val cm = ctx.getSystemService(ConnectivityManager::class.java)
             val cb = object : ConnectivityManager.NetworkCallback() {
-                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                    val kind = when {
-                        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkKind.WIFI
-                        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkKind.CELLULAR
-                        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkKind.ETHERNET
-                        else -> NetworkKind.OTHER
-                    }
-                    _state.value = _state.value.copy(network = kind, internet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
-                }
-                override fun onLost(network: Network) {
-                    _state.value = _state.value.copy(network = NetworkKind.NONE, internet = false)
-                }
+                override fun onAvailable(network: Network) = refreshNetwork(ctx)
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = refreshNetwork(ctx)
+                override fun onLost(network: Network) = refreshNetwork(ctx)
             }
             try {
                 cm?.registerDefaultNetworkCallback(cb)
@@ -84,6 +75,7 @@ object SystemStatusMonitor {
             ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
             receiverRegistered = true
         }
+        refreshNetwork(ctx)
         refreshLocal(ctx)
         // USB 隨身碟掛載沒有可靠的免權限廣播，前景時每 10 秒檢查一次
         if (pollJob?.isActive != true) {
@@ -106,6 +98,22 @@ object SystemStatusMonitor {
             try { ctx.unregisterReceiver(receiver) } catch (_: Exception) { }
             receiverRegistered = false
         }
+    }
+
+    private fun refreshNetwork(ctx: Context) {
+        val caps = runCatching {
+            val cm = ctx.getSystemService(ConnectivityManager::class.java)
+            cm?.getNetworkCapabilities(cm.activeNetwork)
+        }.getOrNull()
+        val kind = when {
+            caps == null -> NetworkKind.NONE
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkKind.WIFI
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkKind.CELLULAR
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkKind.ETHERNET
+            else -> NetworkKind.OTHER
+        }
+        _state.value = _state.value.copy(network = kind,
+            internet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
     }
 
     @SuppressLint("MissingPermission")

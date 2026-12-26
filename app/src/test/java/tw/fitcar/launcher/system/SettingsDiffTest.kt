@@ -24,6 +24,7 @@ class SettingsDiffTest {
     @Test fun observationCollectsSettingsAndEventsWithoutWriting() {
         var reads = 0; var writes = 0; var began = 0; var ended = 0
         val port = object : AudioProbePort {
+            override val allowWriteDiagnostics = true
             override fun read() = AudioReading(mapOf("MUSIC" to 36), 0, 40, false, 0, true, listOf(2))
             override fun setMusic(target: Int) { writes++ }
             override fun lowerMusic() { writes++ }
@@ -40,6 +41,7 @@ class SettingsDiffTest {
     @Test fun writeMethodsDoNotSnapshotSettings() {
         var snaps = 0
         val port = object : AudioProbePort {
+            override val allowWriteDiagnostics = true
             var v = 36
             override fun read() = AudioReading(mapOf("MUSIC" to v), 0, 40, false, 0, true, listOf(2))
             override fun setMusic(target: Int) { v = target }

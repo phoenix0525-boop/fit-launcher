@@ -1,7 +1,6 @@
 package tw.fitcar.launcher.ui
 
 import android.content.Context
-import android.media.AudioManager
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -63,11 +62,7 @@ private fun openSystemVolume(context: Context): Boolean {
             else android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)
         context.startActivity(intent.addFlags(flags)); true
     } catch (_: Exception) {
-        try {
-            (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
-                .adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI); true
-        } catch (_: Exception) {
-            Toast.makeText(context, "系統未提供音量面板，請使用方向盤音量鍵。", Toast.LENGTH_LONG).show(); false
-        }
+        Toast.makeText(context, "系統未提供音量面板，請使用方向盤音量鍵。", Toast.LENGTH_LONG).show()
+        false
     }
 }

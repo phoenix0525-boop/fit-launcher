@@ -57,6 +57,7 @@ internal fun BoxScope.ThemeBackdrop(page: ThemePage, visible: Boolean = true) {
         ThemePage.APPS -> tw.fitcar.launcher.R.drawable.pompompurin
         ThemePage.SETTINGS -> tw.fitcar.launcher.R.drawable.pompompurin_sleep
     }
+    if (page == ThemePage.HOME) return // 0.4.43: no artwork or decoration behind the map.
     Canvas(Modifier.matchParentSize()) {
         if (spider) {
             val origin = Offset(size.width * .97f, size.height * .08f)

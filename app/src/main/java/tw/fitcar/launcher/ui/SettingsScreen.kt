@@ -103,6 +103,8 @@ class SettingsActions(
     val saveFavorites: ((List<tw.fitcar.launcher.nav.FavoritePlace?>) -> Unit)? = null,
     /** 0.4.41：睡眠／勿擾分鐘數（0 = 關閉）。 */
     val setSleepMinutes: ((Int) -> Unit)? = null,
+    val savePlaceCoordinates: ((Double?, Double?, Double?, Double?) -> Unit)? = null,
+    val setNavigationClipboardCompatibility: ((Boolean) -> Unit)? = null,
 )
 
 /**
@@ -173,6 +175,7 @@ fun SettingsScreen(data: SettingsData, actions: SettingsActions, nav: SettingsNa
                     SettingsSections.APPS -> {
                         ShortcutSection(data, actions)
                         UsageAndWidgetSettings(takeover)
+                        SleepSettings(data, actions)
                     }
                     SettingsSections.WEATHER -> WeatherSettings(nav)
                     SettingsSections.TAKEOVER -> {
@@ -253,6 +256,7 @@ private fun WeatherSettings(nav: SettingsNavState) {
             PrimaryButton("儲存授權碼", { tw.fitcar.launcher.weather.WeatherRepository.setKey(ctx, draft); draft = "" }, enabled = draft.isNotBlank())
             SecondaryButton("立即更新", { tw.fitcar.launcher.weather.WeatherRepository.refresh(ctx, force = true) }, enabled = w.enabled && w.hasKey && !w.loading)
         }
+        if (w.offline) Hint("離線 · 保留上次資料", size = 14)
         w.error?.let { Text(it, color = p.danger, fontSize = 14.sp) }
         w.current?.station?.let { s -> Hint("目前：${s.name} ${s.tempC?.let { "%.1f°C".format(it) } ?: ""} ${s.weather ?: ""}", size = 14, color = p.text) }
     }
@@ -331,12 +335,27 @@ private fun AppearanceSection(data: SettingsData, actions: SettingsActions) {
                 }
             }
             ThemeAppearanceSettings()
+            Section("自訂桌布") { WallpaperSettings() }
         }
     }
-    Section("自訂桌布") { WallpaperSettings() }
     Hint("想調整螢幕明暗或自動切換時間，請到「亮度與日夜」。", size = 14)
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SleepSettings(data: SettingsData, actions: SettingsActions) {
+    actions.setSleepMinutes?.let { setSleep ->
+        Section("睡眠／勿擾") {
+            Hint("停車（GPS 未達行車速度）且這段時間沒有觸控，桌面換成低亮度大時鐘，並暫停地圖與能量柱。點一下螢幕或開始行車就喚醒。只調本桌面視窗亮度，不寫系統背光。快速設定（狀態列往下拉）也可以立即進入。", size = 14)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                tw.fitcar.launcher.system.SleepPolicy.CHOICES.forEach { m ->
+                    val label = tw.fitcar.launcher.system.SleepPolicy.label(m)
+                    if (data.state.sleepMinutes == m) PrimaryButton(label, {}) else SecondaryButton(label, { setSleep(m) })
+                }
+            }
+        }
+    }
+}
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun DisplaySection(data: SettingsData, actions: SettingsActions) {
@@ -349,17 +368,6 @@ private fun DisplaySection(data: SettingsData, actions: SettingsActions) {
         data.currentBrightness?.let { Hint("目前系統亮度約 $it%", size = 14) }
     }
     DesktopDimSettings()
-    actions.setSleepMinutes?.let { setSleep ->
-        Section("睡眠／勿擾") {
-            Hint("停車（GPS 未達行車速度）且這段時間沒有觸控，桌面換成低亮度大時鐘，並暫停地圖與能量柱。點一下螢幕或開始行車就喚醒。只調本桌面視窗亮度，不寫系統背光。快速設定（狀態列往下拉）也可以立即進入。", size = 14)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                tw.fitcar.launcher.system.SleepPolicy.CHOICES.forEach { m ->
-                    val label = tw.fitcar.launcher.system.SleepPolicy.label(m)
-                    if (data.state.sleepMinutes == m) PrimaryButton(label, {}) else SecondaryButton(label, { setSleep(m) })
-                }
-            }
-        }
-    }
     Section("自動排程") {
         ToggleRow("亮度自動排程", "依下列時段調整系統背光", d.autoSchedule) { v -> actions.updateDisplay { it.copy(autoSchedule = v) } }
         ToggleRow("日夜主題自動切換", "夜間時段使用夜間配色", d.autoTheme) { v -> actions.updateDisplay { it.copy(autoTheme = v) } }
@@ -449,7 +457,7 @@ private fun BindingRow(target: BindingTarget, entry: AppEntry?, key: String?, ac
         Modifier.fillMaxWidth().clip(RadiusMd).background(p.surface).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        AppIcon(entry?.icon, 56.dp)
+        AppIcon(entry?.icon, 56.dp, component = entry?.component)
         Column(Modifier.weight(1f)) {
             Text(target.label, color = p.textSoft, fontSize = 14.sp)
             Text(
@@ -535,24 +543,48 @@ private fun ShortcutSection(data: SettingsData, actions: SettingsActions) {
     }
 }
 
+private fun coordinatePairValid(lat: String, lng: String): Boolean =
+    (lat.isBlank() && lng.isBlank()) || tw.fitcar.launcher.nav.PlaceCoordinates.from(lat.toDoubleOrNull(), lng.toDoubleOrNull()) != null
+
+@Composable
+private fun CoordinateFields(label: String, lat: String, lng: String, changeLat: (String) -> Unit, changeLng: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(lat, changeLat, Modifier.weight(1f), label = { Text("$label 緯度（選填）") }, singleLine = true)
+        OutlinedTextField(lng, changeLng, Modifier.weight(1f), label = { Text("$label 經度（選填）") }, singleLine = true)
+    }
+}
+
 @Composable
 private fun NavSection(data: SettingsData, actions: SettingsActions) {
     val p = LocalPalette.current
     actions.savePlaces?.let { save ->
         Section("常用地點（回家／去公司）") {
-            Hint("常用地址只存在車機。Google 地圖可直接導航；導航王的住家／公司需另外在導航王內設定，兩邊不會自動同步。不支援時可複製地址開啟導航王，或改用其他地圖。", size = 14)
+            Hint("常用地點只存在車機。Google 地圖優先使用有效座標；導航王會複製地址或座標，開啟後請貼上搜尋。", size = 14)
             var home by remember(data.state.homeAddress) { mutableStateOf(data.state.homeAddress.orEmpty()) }
             var work by remember(data.state.workAddress) { mutableStateOf(data.state.workAddress.orEmpty()) }
             OutlinedTextField(home, { home = it }, Modifier.fillMaxWidth(), label = { Text("住家地址") }, singleLine = true)
             OutlinedTextField(work, { work = it }, Modifier.fillMaxWidth(), label = { Text("公司地址") }, singleLine = true)
             PrimaryButton("儲存", { save(home, work) })
+            actions.savePlaceCoordinates?.let { saveCoords ->
+                var hLat by remember(data.state.homeLat) { mutableStateOf(data.state.homeLat?.toString().orEmpty()) }
+                var hLng by remember(data.state.homeLng) { mutableStateOf(data.state.homeLng?.toString().orEmpty()) }
+                var wLat by remember(data.state.workLat) { mutableStateOf(data.state.workLat?.toString().orEmpty()) }
+                var wLng by remember(data.state.workLng) { mutableStateOf(data.state.workLng?.toString().orEmpty()) }
+                CoordinateFields("住家", hLat, hLng, { hLat = it }, { hLng = it })
+                CoordinateFields("公司", wLat, wLng, { wLat = it }, { wLng = it })
+                val valid = coordinatePairValid(hLat, hLng) && coordinatePairValid(wLat, wLng)
+                if (!valid) Hint("請輸入有效成對座標，或將兩欄留空。", essential = true)
+                PrimaryButton("儲存選用座標", { saveCoords(hLat.toDoubleOrNull(), hLng.toDoubleOrNull(), wLat.toDoubleOrNull(), wLng.toDoubleOrNull()) }, enabled = valid)
+            }
         }
     }
     actions.saveFavorites?.let { save ->
         Section("常用目的地（另外 3 組）") {
-            Hint("回家／去公司之外，再存 3 個常去的地方；主畫面地圖下方「更多」裡一鍵導航，流程與回家／去公司相同。只存在車機。名稱最多 ${tw.fitcar.launcher.nav.FavoritePlaces.LABEL_MAX} 字；地址清空即刪除該格。", size = 14)
+            Hint("回家／去公司之外，再存 3 個常去的地方；主畫面地圖下方「更多」裡一鍵導航，流程與回家／去公司相同。只存在車機。名稱最多 ${tw.fitcar.launcher.nav.FavoritePlaces.LABEL_MAX} 字；地址及座標都清空即刪除該格。", size = 14)
             val saved = data.state.favorites
             val labels = remember(saved) { androidx.compose.runtime.mutableStateListOf(*Array(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { saved.getOrNull(it)?.label.orEmpty() }) }
+            val latitudes = remember(saved) { androidx.compose.runtime.mutableStateListOf(*Array(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { saved.getOrNull(it)?.lat?.toString().orEmpty() }) }
+            val longitudes = remember(saved) { androidx.compose.runtime.mutableStateListOf(*Array(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { saved.getOrNull(it)?.lng?.toString().orEmpty() }) }
             val addresses = remember(saved) { androidx.compose.runtime.mutableStateListOf(*Array(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { saved.getOrNull(it)?.address.orEmpty() }) }
             repeat(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { i ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -560,10 +592,18 @@ private fun NavSection(data: SettingsData, actions: SettingsActions) {
                         label = { Text("名稱 ${i + 1}") }, singleLine = true)
                     OutlinedTextField(addresses[i], { addresses[i] = it }, Modifier.weight(2.4f), label = { Text("地址 ${i + 1}") }, singleLine = true)
                 }
+                CoordinateFields("目的地 ${i + 1}", latitudes[i], longitudes[i], { latitudes[i] = it }, { longitudes[i] = it })
             }
+            val validCoords = latitudes.indices.all { coordinatePairValid(latitudes[it], longitudes[it]) }
+            if (!validCoords) Hint("請輸入有效成對座標，或將兩欄留空。", essential = true)
             PrimaryButton("儲存目的地", {
-                save(List(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { i -> tw.fitcar.launcher.nav.FavoritePlaces.clean(labels[i], addresses[i], i) })
-            })
+                save(List(tw.fitcar.launcher.nav.FavoritePlaces.MAX) { i -> tw.fitcar.launcher.nav.FavoritePlaces.clean(labels[i], addresses[i], i, latitudes[i].toDoubleOrNull(), longitudes[i].toDoubleOrNull()) })
+            }, enabled = validCoords)
+        }
+    }
+    actions.setNavigationClipboardCompatibility?.let { set ->
+        Section("導航王剪貼簿備援") {
+            ToggleRow("相容模式", "開啟導航 App 前複製目的地，請自行貼上搜尋。", data.state.navigationClipboardCompatibility, set)
         }
     }
     actions.setSpeedAlert?.let { setAlert ->
@@ -664,7 +704,7 @@ private fun FactoryHomeSection(data: SettingsData, actions: SettingsActions) {
         Hint("要使用原廠桌面內的功能時從這裡開啟，自動切回會暫停 10 分鐘。若要永久改回原廠桌面，請用上方「設為預設桌面」在系統視窗中選擇原廠桌面。", size = 14)
         if (data.otherHomes.isEmpty()) Hint("找不到其他桌面。", size = 15)
         data.otherHomes.forEach { home ->
-            SecondaryButton("開啟 ${home.label}", { actions.openOtherHome(home) }, Modifier.fillMaxWidth(), icon = { AppIcon(home.icon, 32.dp) })
+            SecondaryButton("開啟 ${home.label}", { actions.openOtherHome(home) }, Modifier.fillMaxWidth(), icon = { AppIcon(home.icon, 32.dp, component = home.component) })
         }
     }
 }
@@ -742,7 +782,7 @@ internal fun AboutSection(data: SettingsData) {
         Hint("• 0.4.25：導航王與Google地圖並排在工具列，點一下即切換；音量檢測加記系統音量廣播與設定值變化。", size = 16)
         Hint("• 0.4.24：Google導航時定位地圖常駐、提示區固定；減少通知重掃閃爍，新增導航王快捷鍵。", size = 16)
         Hint("• 0.4.23：新增單次系統目前音量測試、靜音與播放干擾記錄；桌面實際調音仍待驗證。", size = 16)
-        Hint("• 0.4.22：新增音量對照檢測與手動聲音回報；未宣稱修復原廠音量或接通小芳。", size = 16)
+        Hint("• 0.4.22：新增音量對照檢測與手動聲音回報；未宣稱修復原廠音量或接通原廠語音。", size = 16)
         Hint("• 0.4.21：無 Google 導航通知時回到定位地圖；新增開機嘗試開啟選項，實際效果待車機驗證。", size = 16)
         Hint("• 0.4.20：Google 導航通知支援距離與路名；不從圖示猜方向，舊提示仍會過期。", size = 16)
         Hint("• 0.4.19：「更多」裡的排列不再疊兩層視窗；側欄位置判斷更準、更省電。", size = 16)

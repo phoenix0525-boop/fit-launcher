@@ -78,6 +78,24 @@ internal object FftBands {
     }
 }
 
+/** Each band holds its genuine FFT peak briefly, then falls at a bounded rate. */
+internal class SpectrumPeakHold(private val bandCount: Int = 12, private val holdFrames: Int = 12) {
+    private val peaks = FloatArray(bandCount)
+    private val remaining = IntArray(bandCount)
+    fun advance(levels: List<Float>): List<Float> {
+        for (i in peaks.indices) {
+            val level = levels.getOrElse(i) { 0f }.coerceIn(0f, 1f)
+            if (level >= peaks[i]) {
+                peaks[i] = level
+                remaining[i] = holdFrames
+            } else if (remaining[i] > 0) {
+                remaining[i]--
+            } else peaks[i] = maxOf(level, peaks[i] - 0.045f)
+        }
+        return peaks.toList()
+    }
+}
+
 internal object SpectrumDisplayPolicy {
     fun levels(isPlaying: Boolean, captureAvailable: Boolean, captured: List<Float>): List<Float> =
         if (isPlaying && captureAvailable) captured else List(captured.size) { 0f }
@@ -88,6 +106,7 @@ private enum class SpectrumStatus { ACTIVE, PERMISSION_REQUIRED, UNAVAILABLE, PA
 private data class SpectrumFrame(
     val levels: List<Float> = List(12) { 0f },
     val status: SpectrumStatus = SpectrumStatus.PAUSED,
+    val peaks: List<Float> = List(12) { 0f },
 )
 
 @Composable
@@ -96,7 +115,7 @@ private fun rememberSpectrumFrame(isPlaying: Boolean, permissionGranted: Boolean
     var resumed by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME || event == Lifecycle.Event.ON_PAUSE) {
+            if (event == Lifecycle.Event.ON_RESUME || event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
                 resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             }
         }
@@ -117,6 +136,7 @@ private fun rememberSpectrumFrame(isPlaying: Boolean, permissionGranted: Boolean
             return@LaunchedEffect
         }
 
+        delay(300) // Stagger FFT initialization after foreground resumes.
         withContext(Dispatchers.Default) {
             val visualizer = runCatching {
                 Visualizer(0).apply {
@@ -132,11 +152,12 @@ private fun rememberSpectrumFrame(isPlaying: Boolean, permissionGranted: Boolean
             }
             val bytes = ByteArray(visualizer.captureSize)
             var smoothed = List(12) { 0f }
+            val peakHold = SpectrumPeakHold()
             try {
                 while (coroutineContext.isActive) {
                     if (visualizer.getFft(bytes) == Visualizer.SUCCESS) {
                         smoothed = FftBands.smooth(smoothed, FftBands.levels(bytes, 12))
-                        frame = SpectrumFrame(smoothed, SpectrumStatus.ACTIVE)
+                        frame = SpectrumFrame(smoothed, SpectrumStatus.ACTIVE, peakHold.advance(smoothed))
                     } else {
                         frame = SpectrumFrame(status = SpectrumStatus.UNAVAILABLE)
                     }
@@ -198,7 +219,13 @@ internal fun MechaEnergyBars(media: MediaUiState, statusText: String) {
                     index % 2 == 0 -> palette.accent
                     else -> Color(0xFFE9667C)
                 }
-                drawRect(color, Offset(index * (barWidth + gap), size.height - height), Size(barWidth, height))
+                val x = index * (barWidth + gap)
+                drawRect(color, Offset(x, size.height - height), Size(barWidth, height))
+                val peak = spectrum.peaks.getOrElse(index) { 0f }
+                if (isPlaying && spectrum.status == SpectrumStatus.ACTIVE && peak > 0f) {
+                    val y = (size.height * (1f - peak)).coerceIn(0f, size.height)
+                    drawLine(color, Offset(x, y), Offset(x + barWidth, y), strokeWidth = 2.dp.toPx())
+                }
             }
         }
     }

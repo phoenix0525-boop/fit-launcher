@@ -16,10 +16,16 @@ object BackupStore {
             "experimental_split" to (s.navOpenMode==NavOpenMode.SPLIT_FIRST), "media_mode" to (if(s.mediaMode==MediaMode.FIXED) "fixed" else "follow"),
             "shortcut_pages" to s.shortcutPages, "split_navigation_side" to s.splitNavigationSide.id,
             "accent_theme" to s.accentTheme, "visual_style" to s.visualStyle, "speed_alert_kmh" to s.speedAlertKmh,
-            "sleep_minutes" to s.sleepMinutes)
+            "sleep_minutes" to s.sleepMinutes, "navigation_clipboard_compatibility" to s.navigationClipboardCompatibility)
         listOf("bind_navigation" to s.bindings.navigation,"bind_music" to s.bindings.music,"bind_shield" to s.bindings.shield,"home_address" to s.homeAddress,"work_address" to s.workAddress).forEach { (k,v) -> if(v!=null) main[k]=v }
+        fun coords(prefix: String, lat: Double?, lng: Double?) {
+            tw.fitcar.launcher.nav.PlaceCoordinates.from(lat, lng)?.let {
+                main["${prefix}_lat"] = it.lat.toString(); main["${prefix}_lng"] = it.lng.toString()
+            }
+        }
+        coords("home", s.homeLat, s.homeLng); coords("work", s.workLat, s.workLng)
         s.shortcuts.forEachIndexed { i,v -> if(v!=null) main["shortcut_$i"]=v }
-        s.favorites.forEachIndexed { i,f -> if(f!=null) { main[tw.fitcar.launcher.nav.FavoritePlaces.labelKey(i)]=f.label; main[tw.fitcar.launcher.nav.FavoritePlaces.addressKey(i)]=f.address } }
+        s.favorites.forEachIndexed { i,f -> if(f!=null) { main[tw.fitcar.launcher.nav.FavoritePlaces.labelKey(i)]=f.label; main[tw.fitcar.launcher.nav.FavoritePlaces.addressKey(i)]=f.address; coords("fav_${i+1}", f.lat, f.lng) } }
         s.display.periods.forEach { p -> main["period_${p.id}_start"]=p.startMinutes; main["period_${p.id}_end"]=p.endMinutes; main["period_${p.id}_brightness"]=p.brightness }
         fun sp(name: String)=context.getSharedPreferences(name,Context.MODE_PRIVATE)
         val theme=sp("theme_appearance")

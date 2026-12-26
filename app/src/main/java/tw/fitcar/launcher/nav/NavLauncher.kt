@@ -56,21 +56,40 @@ object NavLauncher {
         Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Places.geoUri(address)))
             .setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    fun openPlace(context: Context, address: String?): LaunchResult {
-        val clean = Places.clean(address) ?: return LaunchResult.Failed("還沒設定這個地點，請到 設定 → 導航 → 常用地點 填寫地址。")
-        val navPkg = Prefs.get(context).state.value.bindings.navigation
+    fun openPlace(context: Context, address: String?, lat: Double? = null, lng: Double? = null): LaunchResult {
+        val state = Prefs.get(context).state.value
+        val navPkg = state.bindings.navigation
             ?.let { android.content.ComponentName.unflattenFromString(it)?.packageName }
-        val geo = placeIntent(clean, navPkg)
+        val query = Places.clean(address) ?: PlaceCoordinates.from(lat, lng)?.text()
+            ?: return LaunchResult.Failed("還沒設定這個地點，請到 設定 → 導航與音樂 → 常用地點 填寫地址。")
+        val geo = placeIntent(query, navPkg)
         val accepts = navPkg != null && geo.resolveActivity(context.packageManager) != null
-        val route = PlaceRouting.route(navPkg, accepts)
-        if (route == PlaceRoute.CONFIRM) return LaunchResult.PlaceChoice(clean, navPkg, accepts)
+        val plan = DestinationDispatcher.plan(address, lat, lng, navPkg, accepts,
+            state.navigationClipboardCompatibility) ?: return LaunchResult.Failed("目的地無效")
+        if (plan.route == PlaceRoute.CONFIRM) return LaunchResult.PlaceChoice(query, navPkg, accepts)
+        if (plan.route == PlaceRoute.CLIPBOARD) {
+            // Invoked only by explicit user action on a destination, never by a background event.
+            return try {
+                val app = AppRepository.resolve(context, state.bindings.navigation)
+                    ?: return LaunchResult.Failed("導航 App 找不到，請重新綁定。")
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("導航地址", plan.clipboardText))
+                android.widget.Toast.makeText(context, "已複製地址，可直接貼上搜尋", android.widget.Toast.LENGTH_SHORT).show()
+                context.startActivity(AppRepository.launchIntent(app.component))
+                LaunchResult.Ok
+            } catch (_: ActivityNotFoundException) {
+                LaunchResult.Failed("無法開啟導航 App")
+            } catch (_: SecurityException) {
+                LaunchResult.Failed("系統不允許複製或開啟導航")
+            }
+        }
         return try {
-            context.startActivity(if (route == PlaceRoute.GOOGLE) GoogleNavigation.destinationIntent(clean) else geo)
+            context.startActivity(if (plan.route == PlaceRoute.GOOGLE) GoogleNavigation.destinationIntent(plan.destination) else geo)
             LaunchResult.Ok
         } catch (_: ActivityNotFoundException) {
-            LaunchResult.PlaceChoice(clean, navPkg, accepts)
+            LaunchResult.PlaceChoice(query, navPkg, accepts)
         } catch (_: SecurityException) {
-            LaunchResult.PlaceChoice(clean, navPkg, accepts)
+            LaunchResult.PlaceChoice(query, navPkg, accepts)
         }
     }
 

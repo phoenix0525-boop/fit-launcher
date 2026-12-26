@@ -9,7 +9,7 @@ class PlaceRoutingTest {
     }
     @Test fun kingwaytekNeverClaimsGeoStartsNavigation() {
         for (accepts in listOf(true, false)) {
-            assertEquals(PlaceRoute.CONFIRM, PlaceRouting.route("com.kingwaytek.a5i_3d.plus", accepts))
+            assertEquals(PlaceRoute.CLIPBOARD, PlaceRouting.route("com.kingwaytek.a5i_3d.plus", accepts))
         }
     }
     @Test fun receiverMustExistBeforeSendingAnAddress() {

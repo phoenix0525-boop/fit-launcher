@@ -52,7 +52,6 @@ internal fun CurrentLocationCard(gps: GpsState, modifier: Modifier = Modifier, r
     LaunchedEffect(context) {
         var requestedAt = 0L
         var lookupPosition: LatLng? = null
-        var lastFailed = false
         while (true) {
             val fix = latest
             val elapsed = SystemClock.elapsedRealtime()
@@ -61,15 +60,13 @@ internal fun CurrentLocationCard(gps: GpsState, modifier: Modifier = Modifier, r
                 val old = lookupPosition
                 val moved = FloatArray(1)
                 if (old != null) Location.distanceBetween(old.latitude, old.longitude, point.latitude, point.longitude, moved)
-                val interval = if (lastFailed) 30_000L else 15_000L
-                if (old == null || elapsed - requestedAt >= interval && (moved[0] >= 100 || lastFailed)) {
+                if (tw.fitcar.launcher.system.NetworkAvailability.isOnline(context) && tw.fitcar.launcher.system.RoadLookupPolicy.shouldLookup(old != null, elapsed - requestedAt, moved[0])) {
                     requestedAt = elapsed
                     lookupPosition = point
                     querying = true
                     MapDiagnostics.address("查詢中（保留上次中文位置）")
                     val result = tw.fitcar.launcher.system.RoadGeocoder.lookup(context, point.latitude, point.longitude)
                     querying = false
-                    lastFailed = result == null
                     if (result != null) {
                         address = result
                         resolvedPosition = point

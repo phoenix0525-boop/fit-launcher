@@ -36,6 +36,7 @@ class LargeFontLayoutTest {
         val previous = sp.getString("saved", null)
         var currentCalls = 0
         val port = object : tw.fitcar.launcher.system.AudioProbePort {
+            override val allowWriteDiagnostics = true
             override fun read() = tw.fitcar.launcher.system.AudioReading(mapOf("MUSIC" to 36), 0, 36, false, 0, true, listOf(2))
             override fun setMusic(target: Int) = error("unexpected absolute fallback")
             override fun lowerMusic() = error("unexpected relative fallback")
@@ -89,6 +90,7 @@ class LargeFontLayoutTest {
         var reads = 0
         var writes = 0
         val port = object : tw.fitcar.launcher.system.AudioProbePort {
+            override val allowWriteDiagnostics = true
             override fun read(): tw.fitcar.launcher.system.AudioReading {
                 reads++
                 return tw.fitcar.launcher.system.AudioReading(mapOf("MUSIC" to 36), 0, 40, false, 0, true, listOf(2))
@@ -107,7 +109,7 @@ class LargeFontLayoutTest {
                 }
             }
         }
-        listOf("音量對照檢測", "桌面絕對設定：降低一格", "桌面相對調整：降低一格", "系統目前音量：降低一次", "小芳／小方：20 秒觀察", "原廠按鍵：20 秒觀察").forEach {
+        listOf("音量對照檢測", "桌面絕對設定：降低一格", "桌面相對調整：降低一格", "系統目前音量：降低一次", "原廠語音：20 秒觀察", "原廠按鍵：20 秒觀察").forEach {
             compose.onNodeWithText(it).performScrollTo(); fullLabel(it)
         }
         screenshot("audio-diagnostics-125")
@@ -316,7 +318,7 @@ class LargeFontLayoutTest {
         compose.onNodeWithContentDescription(if (spider) "蜘蛛人蹲姿插畫" else "布丁狗主題插畫").assertDoesNotExist()
         compose.onAllNodesWithContentDescription("這是一個很長的應用程式捷徑名稱")[0].assertHeightIsAtLeast(48.dp)
         compose.onNodeWithContentDescription(if (spider) "蜘蛛人飛躍插畫" else "布丁狗趴睡插畫").assertDoesNotExist()
-        compose.onNodeWithContentDescription(if (spider) "蜘蛛人伸手插畫" else "布丁狗感謝插畫").assertIsDisplayed()
+        if (driving) compose.onNodeWithContentDescription(if (spider) "蜘蛛人伸手插畫" else "布丁狗感謝插畫").assertDoesNotExist() else compose.onNodeWithContentDescription(if (spider) "蜘蛛人伸手插畫" else "布丁狗感謝插畫").assertIsDisplayed()
         fullLabel(java.text.SimpleDateFormat("M月d日 EEEE", java.util.Locale.TAIWAN).format(java.util.Date()))
         screenshot("home-${if (spider) "spiderman" else "pompompurin"}-${if (night) "night" else "day"}${if (driving) "-driving" else ""}-125")
     }
@@ -361,7 +363,7 @@ class LargeFontLayoutTest {
             val next = compose.onNodeWithText("下一行也要完整顯示", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             assertTrue("下一行必須位於目前行下方", next.top >= current.bottom)
             compose.onNodeWithContentDescription("播放／暫停").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
-            compose.onNodeWithContentDescription(if (spider) "蜘蛛人伸手插畫" else "布丁狗感謝插畫").assertWidthIsAtLeast(64.dp)
+            if (driving) compose.onNodeWithContentDescription(if (spider) "蜘蛛人伸手插畫" else "布丁狗感謝插畫").assertDoesNotExist() else compose.onNodeWithContentDescription(if (spider) "蜘蛛人伸手插畫" else "布丁狗感謝插畫").assertWidthIsAtLeast(64.dp)
             compose.onAllNodesWithContentDescription("這是一個很長的應用程式捷徑名稱")[0].assertHeightIsAtLeast(48.dp)
             screenshot("home-${if (spider) "spiderman-" else ""}lyrics-${if (driving) "driving" else if (night) "night" else "day"}-125")
             if (!driving) {
