@@ -72,7 +72,7 @@ class HomeExtrasLayoutTest {
 
     @Test fun favoritesAppearInMoreAndNavigate() {
         var target: String? = null
-        home(HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, goPlace = { target = it }),
+        home(HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, goPlace = { target = it.address }),
             favorites = listOf(FavoritePlace("岳父母家", "台北市信義路1號")), night = true)
         compose.onNodeWithText("更多").performClick()
         compose.onNodeWithContentDescription("導航到 岳父母家").assertIsDisplayed().performClick()
