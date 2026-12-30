@@ -44,8 +44,8 @@ class MusicResumePolicyTest {
         assertEquals(MusicResumePolicy.Action.PLAY, p.decide(3_000, true, target, false, true, false))
     }
     @Test fun requestedStartupDefaultsUseLastPlayer() {
-        assertTrue(MusicResumeDefaults.AUTO_CONNECT)
-        assertTrue(MusicResumeDefaults.AUTO_RESUME)
+        assertFalse(MusicResumeDefaults.AUTO_CONNECT)
+        assertFalse(MusicResumeDefaults.AUTO_RESUME)
         assertEquals("last", MusicResumeDefaults.SOURCE)
     }
     @Test fun fixedPlayerMismatchDoesNotResumeLastFollowedPlayer() {

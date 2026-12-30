@@ -45,6 +45,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,6 +137,8 @@ fun HomeScreen(
     favorites: List<tw.fitcar.launcher.nav.FavoritePlace> = emptyList(),
     stationaryActionsAllowed: Boolean = false,
     stationaryActionsAllowedNow: () -> Boolean = { false },
+    /** 測試與既有手動模式可保留一般行駛版面；正式預設自動極簡。 */
+    initiallyAutoFocus: Boolean? = null,
 ) {
     val p = LocalPalette.current
     val driving = rememberDriving(gps)
@@ -144,10 +148,31 @@ fun HomeScreen(
     val quickAllowed = homeVisible && stationaryActionsAllowed && !driving
     LaunchedEffect(quickAllowed) { if (!quickAllowed) quickOpen = false }
     androidx.activity.compose.BackHandler(enabled = quickOpen) { quickOpen = false }
+    // 行駛極簡頁／目的地大按鈕頁（純狀態機見 DriveFocusPolicy）
     val context = androidx.compose.ui.platform.LocalContext.current
+    val focusPrefs = context.getSharedPreferences("map_preferences", android.content.Context.MODE_PRIVATE)
+    val focusRevision by tw.fitcar.launcher.data.BackupStore.revision.collectAsState()
+    var focus by remember(focusRevision, initiallyAutoFocus) { mutableStateOf(tw.fitcar.launcher.system.DriveFocusState(autoArmed = initiallyAutoFocus ?: focusPrefs.getBoolean("auto_drive_focus", true))) }
+    val toggleAutoFocus: () -> Unit = {
+        focus = tw.fitcar.launcher.system.DriveFocusPolicy.toggleAuto(focus)
+        if (initiallyAutoFocus == null) focusPrefs.edit().putBoolean("auto_drive_focus", focus.autoArmed).apply()
+    }
+    var destinationsOpen by remember { mutableStateOf(false) }
+    val focusVisible = tw.fitcar.launcher.system.DriveFocusPolicy.visible(focus, driving)
+    LaunchedEffect(driving) {
+        focus = tw.fitcar.launcher.system.DriveFocusPolicy.onDrivingChanged(focus, driving)
+        if (driving && tw.fitcar.launcher.system.DriveFocusPolicy.visible(focus, true)) destinationsOpen = false
+    }
+    androidx.activity.compose.BackHandler(enabled = destinationsOpen) { destinationsOpen = false }
+    androidx.activity.compose.BackHandler(enabled = focusVisible && !destinationsOpen) {
+        focus = tw.fitcar.launcher.system.DriveFocusPolicy.exit(focus, driving)
+    }
     val wallpaperStore = remember(context) { tw.fitcar.launcher.wallpaper.WallpaperRepository.get(context) }
     val wallpaperState by wallpaperStore.state.collectAsState()
     val wallpaper = wallpaperOverride ?: wallpaperState
+    // 固定地圖內容的 composition identity，切換座艙／一般／極簡時只移動位置、保留地圖狀態。
+    val latestMap by rememberUpdatedState(mapContent)
+    val stableMap = remember { movableContentOf<GpsState, Modifier> { fix, modifier -> latestMap(fix, modifier) } }
     val mapPrefs = context.getSharedPreferences("map_preferences", android.content.Context.MODE_PRIVATE)
     val backupRevision by tw.fitcar.launcher.data.BackupStore.revision.collectAsState()
     val mapControls = remember(backupRevision) { MapPanelControls(mapPrefs.getBoolean("auto_zoom",true)) { mapPrefs.edit().putBoolean("auto_zoom",it).apply() } }
@@ -161,24 +186,41 @@ fun HomeScreen(
         val contentPalette = if (wallpaper.visible && !wallpaper.options.showArt) p.copy(characterArt = false) else p
         CompositionLocalProvider(LocalLayoutSpec provides spec, LocalDriving provides driving,
             LocalMapControls provides mapControls, LocalWallpaperActive provides wallpaper.visible, LocalFullThemeActive provides (!cockpit && p.characterArt && p.artworkStyle != VisualStyle.MECHA && LocalThemeAppearance.current.fullTheme), LocalPalette provides contentPalette) {
-            if (cockpit) {
+            // ZX09 的 62/38 寬版維持同一個 Row 和 NavPanel，只切資訊欄，導航狀態不被丟棄。
+            if (cockpit || (focusVisible && maxWidth >= 900.dp)) {
                 Row(Modifier.fillMaxSize()) {
-                    NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(.62f).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
-                    Column(Modifier.weight(.38f).fillMaxHeight().background(p.surface).border(1.dp, p.line).padding(12.dp),
+                    NavPanel(nav, gps, actions, stableMap, hasHome, hasWork, Modifier.weight(.62f).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
+                    if (focusVisible) {
+                        DriveFocusPanel(gps, actions, media, music, recentPlayers, lyricsContent, speedAlertKmh,
+                            autoArmed = focus.autoArmed,
+                            onToggleAuto = toggleAutoFocus,
+                            onOpenDestinations = { destinationsOpen = true },
+                            onExit = { focus = tw.fitcar.launcher.system.DriveFocusPolicy.exit(focus, driving) },
+                            modifier = Modifier.weight(.38f).fillMaxHeight())
+                    } else Column(Modifier.weight(.38f).fillMaxHeight().background(p.surface).border(1.dp, p.line).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CockpitStatusBar(gps, actions, speedAlertKmh, if (quickAllowed) ({ if(stationaryActionsAllowedNow()) quickOpen = true }) else null)
+                        CockpitStatusBar(gps, actions, speedAlertKmh, if (quickAllowed) ({ if(stationaryActionsAllowedNow()) quickOpen = true }) else null, onEnterFocus = { focus = tw.fitcar.launcher.system.DriveFocusPolicy.enterManual(focus) }, onOpenDestinations = { destinationsOpen = true })
                         CompositionLocalProvider(LocalCockpitIntegrated provides true) {
                             MusicCard(music, media, actions, recentPlayers, Modifier.fillMaxWidth().weight(1f), lyricsContent)
-                            // Reserve one full row of shortcuts, and give the remaining height to music/lyrics.
                             ShortcutsCard(slots, actions, Modifier.fillMaxWidth().height(112.dp))
                         }
                     }
                 }
+            } else if (focusVisible) {
+                Column(Modifier.fillMaxSize()) {
+                    NavPanel(nav, gps, actions, stableMap, hasHome, hasWork, Modifier.fillMaxWidth().weight(1.2f), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
+                    DriveFocusPanel(gps, actions, media, music, recentPlayers, lyricsContent, speedAlertKmh,
+                        autoArmed = focus.autoArmed,
+                        onToggleAuto = toggleAutoFocus,
+                        onOpenDestinations = { destinationsOpen = true },
+                        onExit = { focus = tw.fitcar.launcher.system.DriveFocusPolicy.exit(focus, driving) },
+                        modifier = Modifier.fillMaxWidth().weight(1f))
+                }
             } else Column(Modifier.fillMaxSize().padding(spec.outerDp.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
-                StatusBar(shield, gps, actions, speedAlertKmh, onPullDown = if (quickAllowed) ({ if (stationaryActionsAllowedNow()) quickOpen = true }) else null)
+                StatusBar(shield, gps, actions, speedAlertKmh, onPullDown = if (quickAllowed) ({ if (stationaryActionsAllowedNow()) quickOpen = true }) else null, onEnterFocus = { focus = tw.fitcar.launcher.system.DriveFocusPolicy.enterManual(focus) }, onOpenDestinations = { destinationsOpen = true })
                 when (spec.arrangement) {
                     HomeArrangement.TWO_COLUMN -> Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(spec.mapWeight).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
+                        NavPanel(nav, gps, actions, stableMap, hasHome, hasWork, Modifier.weight(spec.mapWeight).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
                         Column(Modifier.weight(spec.sideWeight).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                             MusicCard(music, media, actions, recentPlayers, Modifier.fillMaxWidth().weight(if (spec.shortHeight) 1.5f else 2.2f), lyricsContent)
                             ShortcutsCard(slots, actions, Modifier.fillMaxWidth().weight(1f))
@@ -186,13 +228,13 @@ fun HomeScreen(
                     }
                     // 超寬螢幕：三欄，音樂與捷徑各自有完整高度
                     HomeArrangement.THREE_COLUMN -> Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.weight(spec.mapWeight).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
+                        NavPanel(nav, gps, actions, stableMap, hasHome, hasWork, Modifier.weight(spec.mapWeight).fillMaxHeight(), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
                         MusicCard(music, media, actions, recentPlayers, Modifier.weight(spec.sideWeight).fillMaxHeight(), lyricsContent)
                         ShortcutsCard(slots, actions, Modifier.weight(spec.sideWeight * 0.8f).fillMaxHeight())
                     }
                     // 直向／正方形：地圖在上，音樂與捷徑並排在下
                     HomeArrangement.STACKED -> {
-                        NavPanel(nav, gps, actions, mapContent, hasHome, hasWork, Modifier.fillMaxWidth().weight(spec.mapWeight), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
+                        NavPanel(nav, gps, actions, stableMap, hasHome, hasWork, Modifier.fillMaxWidth().weight(spec.mapWeight), media.permissionGranted, googleGuidanceOverride, googleGuidanceNow, favorites, quickAllowed, stationaryActionsAllowedNow)
                         Row(Modifier.fillMaxWidth().weight(spec.sideWeight), horizontalArrangement = Arrangement.spacedBy(gap)) {
                             MusicCard(music, media, actions, recentPlayers, Modifier.weight(1f).fillMaxHeight(), lyricsContent)
                             ShortcutsCard(slots, actions, Modifier.weight(1f).fillMaxHeight())
@@ -201,13 +243,15 @@ fun HomeScreen(
                 }
             }
             QuickSettingsDrawer(quickOpen && quickAllowed, { quickOpen = false }, actions, stationaryActionsAllowedNow)
+            if (destinationsOpen) DestinationPage(hasHome, hasWork, favorites, driving, actions,
+                onClose = { destinationsOpen = false })
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CockpitStatusBar(gps: GpsState, actions: HomeActions, speedAlertKmh: Int, onPullDown: (() -> Unit)?) {
+private fun CockpitStatusBar(gps: GpsState, actions: HomeActions, speedAlertKmh: Int, onPullDown: (() -> Unit)?, onEnterFocus: () -> Unit = {}, onOpenDestinations: () -> Unit = {}) {
     val p = LocalPalette.current
     val pull = if (onPullDown == null) Modifier else Modifier.pointerInput(onPullDown) {
         var total = 0f
@@ -227,8 +271,10 @@ private fun CockpitStatusBar(gps: GpsState, actions: HomeActions, speedAlertKmh:
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             actions.voice?.let { SecondaryButton("語音", it) }
+            SecondaryButton("極簡", onEnterFocus)
+            SecondaryButton("目的地", onOpenDestinations)
             SecondaryButton("所有 App", actions.openAllApps)
-            SecondaryButton("設定", actions.openSettings)
+            SecondaryButton("設定", actions.openSettings, enabled = !LocalDriving.current)
             WeatherChip()
             if (!LocalDriving.current) TripChip()
         }
@@ -265,11 +311,11 @@ fun Clock(modifier: Modifier = Modifier, big: Boolean = true) {
 }
 
 @Composable
-internal fun StatusBar(shield: AppEntry?, gps: GpsState, actions: HomeActions, speedAlertKmh: Int = 0, onPullDown: (() -> Unit)? = null) {
+internal fun StatusBar(shield: AppEntry?, gps: GpsState, actions: HomeActions, speedAlertKmh: Int = 0, onPullDown: (() -> Unit)? = null, onEnterFocus: () -> Unit = {}, onOpenDestinations: () -> Unit = {}) {
     val p = LocalPalette.current
     val spec = LocalLayoutSpec.current
     val mecha = p.artworkStyle == VisualStyle.MECHA
-    val shape = if (mecha) androidx.compose.foundation.shape.CutCornerShape(12.dp) else RadiusLg
+    val shape = if (mecha) androidx.compose.foundation.shape.CutCornerShape(12.dp) else androidx.compose.foundation.shape.RoundedCornerShape(p.cardRadiusDp.dp)
     // 0.4.41：時段色只在跨越時段時改變（狀態值相同不重組）
     var part by remember { mutableStateOf(tw.fitcar.launcher.system.DayPart.of(tw.fitcar.launcher.system.BrightnessController.nowMinutes())) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); part = tw.fitcar.launcher.system.DayPart.of(tw.fitcar.launcher.system.BrightnessController.nowMinutes()) } }
@@ -304,8 +350,10 @@ internal fun StatusBar(shield: AppEntry?, gps: GpsState, actions: HomeActions, s
         }
         WeatherChip()
         actions.voice?.let { SecondaryButton("語音", it) }
+        SecondaryButton("極簡", onEnterFocus)
+        SecondaryButton("目的地", onOpenDestinations)
         SecondaryButton("所有 App", actions.openAllApps, icon = { GlyphIcon(Glyph.GRID, size = 22.dp) })
-        SecondaryButton("設定", actions.openSettings, icon = { GlyphIcon(Glyph.GEAR, size = 22.dp) })
+        SecondaryButton("設定", actions.openSettings, enabled = !LocalDriving.current, icon = { GlyphIcon(Glyph.GEAR, size = 22.dp) })
     }
 }
 
@@ -475,7 +523,7 @@ private fun MoreToolsButton(goHome: (() -> Unit)? = null, goWork: (() -> Unit)? 
                 DesktopDimShortcut()
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { open = false }) { Text("關閉", color = p.accent, fontSize = 18.sp) } },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { open = false }) { Text("關閉", color = p.accentStrong, fontSize = 18.sp) } },
     )
 }
 
@@ -537,7 +585,7 @@ private fun WeatherChip() {
                     Hint("資料來源：中央氣象署開放資料平臺", size = 14)
                 }
             },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { open = false }) { Text("關閉", color = p.accent, fontSize = 17.sp) } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { open = false }) { Text("關閉", color = p.accentStrong, fontSize = 17.sp) } },
         )
     }
 }
@@ -875,4 +923,110 @@ private fun Modifier.dashedBorder(color: androidx.compose.ui.graphics.Color, rad
     val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx(),
         pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())))
     drawRoundRect(color = color, style = stroke, cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius.toPx(), radius.toPx()))
+}
+
+/**
+ * 行駛極簡頁：只留導航（地圖＋轉向膠囊＋工具列）與音樂，右欄大字車速。
+ * 不顯示捷徑、設定、天氣、插畫；退出與目的地皆為大熱區（≥64dp）。
+ * 自動開關只在停車時顯示，避免行駛中多一個要讀的控制項。
+ */
+@Composable
+private fun DriveFocusPanel(
+    gps: GpsState, actions: HomeActions, media: MediaUiState, music: AppEntry?,
+    recentPlayers: List<Pair<String, String>>,
+    lyricsContent: (@Composable (MediaUiState) -> Unit)?,
+    speedAlertKmh: Int,
+    autoArmed: Boolean, onToggleAuto: () -> Unit, onOpenDestinations: () -> Unit,
+    onExit: () -> Unit, modifier: Modifier,
+) {
+    val p = LocalPalette.current
+    Column(modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.surfaceStrong, p.bgDeep))).border(p.borderWidthDp.dp, p.line).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Clock(Modifier.weight(1f), big = false)
+            SpeedChip(gps, speedAlertKmh)
+        }
+        CompositionLocalProvider(LocalCockpitIntegrated provides true) {
+            MusicCard(music, media, actions, recentPlayers, Modifier.fillMaxWidth().weight(1f), lyricsContent)
+        }
+        // GPS only controls presentation; passenger access is always available.
+        SecondaryButton("所有 App", actions.openAllApps, Modifier.fillMaxWidth().heightIn(min = 56.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton("目的地", onOpenDestinations, Modifier.weight(1f).heightIn(min = 64.dp))
+            PrimaryButton("退出極簡", onExit, Modifier.weight(1f).heightIn(min = 64.dp))
+        }
+        if (!LocalDriving.current) {
+            SecondaryButton(if (autoArmed) "行駛自動極簡：開" else "行駛自動極簡：關",
+                onToggleAuto, Modifier.fillMaxWidth().heightIn(min = 56.dp))
+        }
+    }
+}
+
+/**
+ * 目的地大按鈕頁：回家／公司／常用目的地，72dp 高、兩欄。
+ * 派發沿用既有 goHome/goWork/goPlace（NavLauncher.openPlace → DestinationDispatcher：
+ * Google 座標優先、導航王剪貼簿備援）。無目的地時友善空狀態；
+ * 行駛中不引導輸入，只提示停車後設定。
+ */
+@Composable
+private fun DestinationPage(
+    hasHome: Boolean, hasWork: Boolean,
+    favorites: List<tw.fitcar.launcher.nav.FavoritePlace>,
+    driving: Boolean, actions: HomeActions, onClose: () -> Unit,
+) {
+    val p = LocalPalette.current
+    val items = tw.fitcar.launcher.nav.DestinationPagePolicy.items(hasHome, hasWork, favorites)
+    Column(
+        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.bg, p.bgDeep)))
+            .combinedClickableCompat(onClick = {})
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("目的地", color = p.text, fontSize = TypeScale.DISPLAY.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, modifier = Modifier.weight(1f))
+            SecondaryButton("關閉", onClose, Modifier.height(64.dp).widthIn(min = 120.dp))
+        }
+        if (items.isEmpty()) {
+            Text("還沒設定常用目的地", color = p.text, fontSize = 26.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(if (driving) "停車後再到設定填寫回家／公司／常用目的地。"
+                 else "到 設定 → 導航與音樂 → 常用地點，填寫回家／公司／常用目的地後，這裡會出現大按鈕。",
+                color = p.textSoft, fontSize = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!driving) PrimaryButton("去設定", { onClose(); actions.openSettings() },
+                Modifier.height(72.dp).widthIn(min = 200.dp))
+        } else {
+            items.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    row.forEach { item ->
+                        Column(
+                            Modifier.weight(1f)
+                                .heightIn(min = tw.fitcar.launcher.nav.DestinationPagePolicy.BUTTON_HEIGHT_DP.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(p.cardRadiusDp.dp)).background(p.cardBrush(1f)).border(maxOf(1.5f, p.borderWidthDp).dp, p.cardEdge(), androidx.compose.foundation.shape.RoundedCornerShape(p.cardRadiusDp.dp))
+                                .combinedClickableCompat(onClick = {
+                                    onClose()
+                                    when (item.kind) {
+                                        tw.fitcar.launcher.nav.DestinationKind.HOME -> actions.goHome?.invoke()
+                                        tw.fitcar.launcher.nav.DestinationKind.WORK -> actions.goWork?.invoke()
+                                        tw.fitcar.launcher.nav.DestinationKind.FAVORITE ->
+                                            favorites.getOrNull(item.favoriteIndex)?.let { actions.goPlace?.invoke(it) }
+                                    }
+                                })
+                                .semantics { contentDescription = "導航到 ${item.label}" }
+                                .padding(horizontal = 20.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(item.label, color = p.text, fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(item.subtitle, color = p.textSoft, fontSize = 17.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            Text("點一下即開始導航", color = p.textSoft, fontSize = 18.sp, maxLines = 1)
+        }
+    }
 }

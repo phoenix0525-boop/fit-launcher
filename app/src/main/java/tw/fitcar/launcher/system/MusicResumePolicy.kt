@@ -1,8 +1,8 @@
 package tw.fitcar.launcher.system
 
 object MusicResumeDefaults {
-    const val AUTO_CONNECT = true
-    const val AUTO_RESUME = true
+    const val AUTO_CONNECT = false
+    const val AUTO_RESUME = false
     const val SOURCE = "last"
     const val WAIT_MS = 3_000L
     /** 熄火前多久內的「暫停」視為車機自動暫停（FYT 熄火時會先暫停播放器，再關螢幕）。 */

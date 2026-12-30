@@ -16,7 +16,7 @@ object BackupStore {
             "experimental_split" to (s.navOpenMode==NavOpenMode.SPLIT_FIRST), "media_mode" to (if(s.mediaMode==MediaMode.FIXED) "fixed" else "follow"),
             "shortcut_pages" to s.shortcutPages, "split_navigation_side" to s.splitNavigationSide.id,
             "accent_theme" to s.accentTheme, "visual_style" to s.visualStyle, "speed_alert_kmh" to s.speedAlertKmh,
-            "sleep_minutes" to s.sleepMinutes, "navigation_clipboard_compatibility" to s.navigationClipboardCompatibility)
+            "sleep_minutes" to s.sleepMinutes, "start_desktop_on_boot" to s.startOnBoot, "navigation_clipboard_compatibility" to s.navigationClipboardCompatibility)
         listOf("bind_navigation" to s.bindings.navigation,"bind_music" to s.bindings.music,"bind_shield" to s.bindings.shield,"home_address" to s.homeAddress,"work_address" to s.workAddress).forEach { (k,v) -> if(v!=null) main[k]=v }
         fun coords(prefix: String, lat: Double?, lng: Double?) {
             tw.fitcar.launcher.nav.PlaceCoordinates.from(lat, lng)?.let {
@@ -32,13 +32,13 @@ object BackupStore {
         val dim=sp("desktop_dimming")
         return mapOf("fit_launcher" to main,
             "theme_appearance" to mapOf("full" to theme.getBoolean("full",true),"small" to theme.getBoolean("small",true),"clarity" to (theme.getString("clarity","balanced") ?: "balanced"),"keep_driving_transparency" to theme.getBoolean("keep_driving_transparency",false)),
-            "map_preferences" to mapOf("auto_zoom" to sp("map_preferences").getBoolean("auto_zoom",true)),
+            "map_preferences" to mapOf("auto_zoom" to sp("map_preferences").getBoolean("auto_zoom",true), "auto_drive_focus" to sp("map_preferences").getBoolean("auto_drive_focus",true)),
             "desktop_dimming" to mapOf("auto" to dim.getBoolean("auto",true),"percent" to dim.getInt("percent",35)))
     }
     fun changes(context: Context, plan: BackupPlan): List<String> {
         val old = snapshot(context)
         return plan.groups.flatMap { (g, entries) ->
-            (old[g].orEmpty().keys + entries.keys).filter { old[g]?.get(it) != entries[it] }.map { k ->
+            (old[g].orEmpty().keys + entries.keys).filter { old[g]?.get(it) != entries[it] && !(it !in entries && SettingsBackup.preserveWhenAbsent(g,it)) }.map { k ->
                 val v=entries[k]
                 val missing = if (v is String && (k.startsWith("bind_") || Regex("shortcut_\\d+").matches(k)) && AppRepository.resolve(context, v) == null) "（找不到，請重新選擇）" else ""
                 "$g / ${label(k)} → ${v ?: "還原預設／清除"}$missing"
@@ -60,7 +60,7 @@ object BackupStore {
                 val sp = context.getSharedPreferences(g, Context.MODE_PRIVATE)
                 check(sp.edit().apply {
                     // Remove old exportable keys absent from a present group; preserve all unrelated data.
-                    sp.all.keys.filter { SettingsBackup.known(g,it) }.forEach(::remove)
+                    sp.all.keys.filter { SettingsBackup.known(g,it) && (it in entries || !SettingsBackup.preserveWhenAbsent(g,it)) }.forEach(::remove)
                     entries.forEach { (k,v) -> putValue(k,v) }
                 }.commit()) { "儲存失敗，已還原原設定" }
             }

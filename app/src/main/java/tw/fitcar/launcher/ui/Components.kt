@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
  * 新畫面一律從這五級挑選；行車中的主要文字不得低於 19.2 sp。
  */
 object TypeScale {
+    const val DISPLAY = 34
     const val TITLE = 28
     const val MAIN = 22
     const val BODY = 20
@@ -93,12 +94,12 @@ fun FitCard(
     val wallpaperOpacity = effectiveCardOpacity(.96f)
     val actualOpacity = if (backgroundContent != null) 1f else if (LocalFullThemeActive.current) effectiveOpacity else if (LocalWallpaperActive.current) wallpaperOpacity else 1f
     val mecha = p.artworkStyle == VisualStyle.MECHA
-    val shape = if (mecha) androidx.compose.foundation.shape.CutCornerShape(12.dp) else RadiusLg
+    val shape = if (mecha) androidx.compose.foundation.shape.CutCornerShape(12.dp) else RoundedCornerShape(p.cardRadiusDp.dp)
     // 0.4.42：平面材質、低陰影與一致細邊。機甲維持原本的切角與飾條。
     val frame = if (LocalCockpitIntegrated.current) modifier.semantics { this[CardOpacityKey] = 1f } else modifier.softShadow(p, shape, actualOpacity).clip(shape)
          .semantics { this[CardOpacityKey] = actualOpacity }
-        .then(if (mecha) Modifier.background(p.surface.copy(alpha = actualOpacity)).border(1.dp, p.line, shape).mechaTrim(p.line)
-            else Modifier.background(p.cardBrush(actualOpacity)).border(1.dp, p.cardEdge(), shape))
+        .then(if (mecha) Modifier.background(p.cardBrush(actualOpacity)).border(p.borderWidthDp.dp, p.line, shape).mechaTrim(p.line)
+            else Modifier.background(p.cardBrush(actualOpacity)).border(p.borderWidthDp.dp, p.cardEdge(), shape))
     if (backgroundContent == null) Column(frame.padding(padding), content = content)
     else Box(frame) {
         backgroundContent()
@@ -110,7 +111,9 @@ fun FitCard(
 fun CardTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
     val p = LocalPalette.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(text, color = p.text, fontSize = TypeScale.MAIN.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        // 主題色標記條：只作視覺層級，不承載文字；行駛中靜態不動畫。
+        Box(Modifier.size(width = 5.dp, height = 22.dp).clip(RoundedCornerShape(3.dp)).background(p.accent))
+        Text(text, color = p.text, fontSize = TypeScale.MAIN.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         trailing()
     }
 }
@@ -131,7 +134,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 56.dp),
-        shape = if (p.artworkStyle == VisualStyle.MECHA) androidx.compose.foundation.shape.CutCornerShape(8.dp) else RadiusMd,
+        shape = if (p.artworkStyle == VisualStyle.MECHA) androidx.compose.foundation.shape.CutCornerShape(8.dp) else RoundedCornerShape(p.buttonRadiusDp.dp),
         contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 18.dp, vertical = 10.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = p.accent,
@@ -153,8 +156,8 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 56.dp),
-        shape = if (p.artworkStyle == VisualStyle.MECHA) androidx.compose.foundation.shape.CutCornerShape(8.dp) else RadiusMd,
-        border = BorderStroke(1.dp, p.line),
+        shape = if (p.artworkStyle == VisualStyle.MECHA) androidx.compose.foundation.shape.CutCornerShape(8.dp) else RoundedCornerShape(p.buttonRadiusDp.dp),
+        border = BorderStroke(maxOf(1.5f, p.borderWidthDp).dp, p.textSoft.copy(alpha = .55f)),
         contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 16.dp, vertical = 10.dp),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = p.surfaceStrong, contentColor = p.text, disabledContentColor = p.textSoft),
     ) {
@@ -265,7 +268,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, color: Color? = null) {
     val p = LocalPalette.current
     Text(
         text,
-        modifier = modifier.clip(RoundedCornerShape(50)).background(p.surfaceMuted).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier.clip(RoundedCornerShape(50)).background(p.surfaceMuted).border(1.dp, p.line, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
         color = color ?: p.textSoft,
         fontSize = 14.sp,
         maxLines = 1,
@@ -276,7 +279,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, color: Color? = null) {
 fun Section(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPalette.current
     Column(
-        modifier.clip(RadiusMd).background(p.surfaceStrong.copy(alpha = if (LocalFullThemeActive.current) effectiveCardOpacity(LocalThemeAppearance.current.clarity.alpha) else 1f)).border(1.dp, p.line, RadiusMd).padding(18.dp),
+        modifier.clip(RoundedCornerShape((p.cardRadiusDp - 4f).coerceAtLeast(8f).dp)).background(p.cardBrush(if (LocalFullThemeActive.current) effectiveCardOpacity(LocalThemeAppearance.current.clarity.alpha) else 1f)).border(p.borderWidthDp.dp, p.cardEdge(), RoundedCornerShape((p.cardRadiusDp - 4f).coerceAtLeast(8f).dp)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(title, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

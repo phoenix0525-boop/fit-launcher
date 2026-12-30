@@ -33,23 +33,44 @@ data class Palette(
     val artworkStyle: VisualStyle = VisualStyle.ORIGINAL,
     val accentSub: Color? = null,
     val textSecondaryToken: Color? = null,
+    // 2026-12-30 四主題重編：形狀 token 與導航膠囊專色（null 時由表面色衍生）。
+    val cardRadiusDp: Float = 20f,
+    val buttonRadiusDp: Float = 12f,
+    val borderWidthDp: Float = 1f,
+    val shadowDp: Float = 2f,
+    val navCapsuleBg: Color? = null,
+    val navCapsuleFg: Color? = null,
+    val navCapsuleSub: Color? = null,
+    val navCapsuleEdge: Color? = null,
 )
 
+val Palette.navBg: Color get() = navCapsuleBg ?: surfaceStrong
+val Palette.navFg: Color get() = navCapsuleFg ?: text
+val Palette.navSub: Color get() = navCapsuleSub ?: textSoft
+val Palette.navEdge: Color get() = navCapsuleEdge ?: line
+
+// 標準：原廠極簡高級感——冷灰分層、白卡、深色導航膠囊。
 val DayPalette = Palette(
     isNight = false,
-    bg = Color(0xFFECEFF2), bgDeep = Color(0xFFECEFF2),
-    surface = Color(0xFFF7F8FA), surfaceStrong = Color(0xFFF7F8FA), surfaceMuted = Color(0xFFF7F8FA),
-    text = Color(0xFF14181F), textSoft = Color(0xFF5C6573), line = Color.Black.copy(alpha = .07f),
-    accent = Color(0xFF2E6BE6), accentStrong = Color(0xFF2058C6), accentSoft = Color(0xFFDCE8FB),
+    bg = Color(0xFFE9EDF2), bgDeep = Color(0xFFDDE3EB),
+    surface = Color(0xFFFFFFFF), surfaceStrong = Color(0xFFFFFFFF), surfaceMuted = Color(0xFFE8ECF1),
+    text = Color(0xFF14181F), textSoft = Color(0xFF55606E), line = Color.Black.copy(alpha = .12f),
+    accent = Color(0xFF2E6BE6), accentStrong = Color(0xFF1D4FA3), accentSoft = Color(0xFFDCE8FB),
     success = Color(0xFF355C48), danger = Color(0xFF8B3732),
+    cardRadiusDp = 24f, buttonRadiusDp = 16f, shadowDp = 3f,
+    navCapsuleBg = Color(0xFF141820), navCapsuleFg = Color.White,
+    navCapsuleSub = Color(0xFFC7D2E0), navCapsuleEdge = Color(0xFF2E6BE6).copy(alpha = .55f),
 )
 val NightPalette = Palette(
     isNight = true,
-    bg = Color(0xFF0F1318), bgDeep = Color(0xFF0F1318),
-    surface = Color(0xFF181E27), surfaceStrong = Color(0xFF181E27), surfaceMuted = Color(0xFF181E27),
-    text = Color(0xFFF2F4F8), textSoft = Color(0xFF94A0B2), line = Color.White.copy(alpha = .09f),
-    accent = Color(0xFF5B91F5), accentStrong = Color(0xFF9DBDFF), accentSoft = Color(0xFF1C304C),
+    bg = Color(0xFF0B0F14), bgDeep = Color(0xFF070A0E),
+    surface = Color(0xFF171E27), surfaceStrong = Color(0xFF1E2733), surfaceMuted = Color(0xFF121922),
+    text = Color(0xFFF2F4F8), textSoft = Color(0xFF9AA7B8), line = Color.White.copy(alpha = .14f),
+    accent = Color(0xFF5B91F5), accentStrong = Color(0xFFA8C6FF), accentSoft = Color(0xFF1C304C),
     success = Color(0xFF93B5A5), danger = Color(0xFFDC958D),
+    cardRadiusDp = 24f, buttonRadiusDp = 16f, shadowDp = 0f,
+    navCapsuleBg = Color(0xFF1E2733), navCapsuleFg = Color.White,
+    navCapsuleSub = Color(0xFFB9C6D6), navCapsuleEdge = Color(0xFF5B91F5).copy(alpha = .6f),
 )
 
 /**
@@ -90,17 +111,21 @@ fun styledBase(night: Boolean, style: VisualStyle): Palette {
     return when (style) {
         VisualStyle.ORIGINAL -> base
         VisualStyle.MECHA -> base.copy(
-            bg = Color(if (night) 0xFF0B0D11 else 0xFF161A20),
-            bgDeep = Color(if (night) 0xFF0B0D11 else 0xFF161A20),
-            surface = Color(if (night) 0xFF141820 else 0xFF20262F),
-            surfaceStrong = Color(if (night) 0xFF141820 else 0xFF20262F),
-            surfaceMuted = Color(if (night) 0xFF141820 else 0xFF20262F),
-            text = Color(if (night) 0xFFE6EBF2 else 0xFFF4F6F9), textSoft = Color(if (night) 0xFF8590A0 else 0xFF8E99A8),
-            textSecondaryToken = Color(if (night) 0xFF748091 else 0xFF8E99A8),
-            line = Color(if (night) 0xFFF39C12 else 0xFFE67E22).copy(alpha = if (night) .22f else .30f),
-            accent = Color(if (night) 0xFFF97316 else 0xFFEA580C), accentStrong = Color(0xFFFEBF81),
-            accentSoft = Color(0xFF3C2415), success = NightStatusSuccess, danger = NightStatusDanger,
+            bg = Color(if (night) 0xFF080A0E else 0xFF12161D),
+            bgDeep = Color(if (night) 0xFF05070A else 0xFF0C0F14),
+            surface = Color(if (night) 0xFF12171F else 0xFF1D242E),
+            surfaceStrong = Color(if (night) 0xFF1A212C else 0xFF252E3A),
+            surfaceMuted = Color(if (night) 0xFF0E131A else 0xFF171D26),
+            text = Color(if (night) 0xFFEAF0F7 else 0xFFF4F6F9), textSoft = Color(if (night) 0xFF93A1B1 else 0xFF9BA7B5),
+            textSecondaryToken = Color(if (night) 0xFF93A1B1 else 0xFF9BA7B5),
+            line = Color(if (night) 0xFFF39C12 else 0xFFE67E22).copy(alpha = if (night) .30f else .38f),
+            accent = Color(if (night) 0xFFF97316 else 0xFFEA580C),
+            accentStrong = Color(if (night) 0xFFFFC08A else 0xFFFFB37A),
+            accentSoft = Color(if (night) 0xFF3A2210 else 0xFF3C2415), success = NightStatusSuccess, danger = NightStatusDanger,
             characterArt = true, artworkStyle = VisualStyle.MECHA, accentSub = Color(if (night) 0xFFA78BFA else 0xFF8B5CF6),
+            cardRadiusDp = 12f, buttonRadiusDp = 8f, borderWidthDp = 1.5f, shadowDp = 0f,
+            navCapsuleBg = Color(0xFF0D1117), navCapsuleFg = Color.White,
+            navCapsuleSub = Color(0xFFC9D4E2), navCapsuleEdge = Color(if (night) 0xFFF97316 else 0xFFEA580C).copy(alpha = .7f),
         )
         VisualStyle.SPORT -> if (night) base.copy(
             bg = Color(0xFF1D2026), bgDeep = Color(0xFF12151A),
@@ -127,25 +152,31 @@ fun styledBase(night: Boolean, style: VisualStyle): Palette {
             textSoft = Color(0xFF655773), line = Color(0xFFC4B6D8),
         )
         VisualStyle.POMPOMPURIN -> base.copy(
-            bg = Color(if (night) 0xFF1E1814 else 0xFFF5EFE6), bgDeep = Color(if (night) 0xFF1E1814 else 0xFFF5EFE6),
-            surface = Color(if (night) 0xFF29211B else 0xFFFCF9F2), surfaceStrong = Color(if (night) 0xFF29211B else 0xFFFCF9F2),
-            surfaceMuted = Color(if (night) 0xFF29211B else 0xFFFCF9F2),
-            text = Color(if (night) 0xFFF7EFE1 else 0xFF3A2618), textSoft = Color(if (night) 0xFFB5A08B else 0xFF705947),
-            textSecondaryToken = Color(if (night) 0xFFB5A08B else 0xFF826B58),
-            line = Color(if (night) 0xFFE6C280 else 0xFF6F4E37).copy(alpha = if (night) .14f else .12f),
+            bg = Color(if (night) 0xFF1B140F else 0xFFF3EAD9), bgDeep = Color(if (night) 0xFF120D09 else 0xFFEADFC8),
+            surface = Color(if (night) 0xFF2A2018 else 0xFFFFFAF0), surfaceStrong = Color(if (night) 0xFF352A1F else 0xFFFFFFF7),
+            surfaceMuted = Color(if (night) 0xFF211912 else 0xFFF1E4CC),
+            text = Color(if (night) 0xFFF7EFE1 else 0xFF3A2618), textSoft = Color(if (night) 0xFFC2AB90 else 0xFF6B5138),
+            textSecondaryToken = Color(if (night) 0xFFC2AB90 else 0xFF6B5138),
+            line = Color(if (night) 0xFFE6C280 else 0xFF6F4E37).copy(alpha = if (night) .22f else .18f),
             accent = Color(if (night) 0xFFEAB308 else 0xFFD99B26),
-            accentStrong = Color(if (night) 0xFFFFD46E else 0xFF795012), accentSoft = Color(if (night) 0xFF3C2D16 else 0xFFF8E2BA),
+            accentStrong = Color(if (night) 0xFFFFD46E else 0xFF7A520E), accentSoft = Color(if (night) 0xFF3C2D16 else 0xFFF8E2BA),
             characterArt = true, artworkStyle = VisualStyle.POMPOMPURIN, accentSub = Color(if (night) 0xFFC68B59 else 0xFF8D5B3C),
+            cardRadiusDp = 28f, buttonRadiusDp = 20f, shadowDp = if (night) 0f else 4f,
+            navCapsuleBg = Color(if (night) 0xFF2A2018 else 0xFF3A2618), navCapsuleFg = Color(0xFFFFF6E5),
+            navCapsuleSub = Color(0xFFE8D5B5), navCapsuleEdge = Color(if (night) 0xFFEAB308 else 0xFFD99B26).copy(alpha = .65f),
         )
         VisualStyle.SPIDERMAN -> base.copy(
-            bg = Color(if (night) 0xFF0E131B else 0xFFE9EEF3), bgDeep = Color(if (night) 0xFF0E131B else 0xFFE9EEF3),
-            surface = Color(if (night) 0xFF17202C else 0xFFF5F7FA), surfaceStrong = Color(if (night) 0xFF17202C else 0xFFF5F7FA),
-            surfaceMuted = Color(if (night) 0xFF17202C else 0xFFF5F7FA),
-            text = Color(if (night) 0xFFF1F5F9 else 0xFF131B26), textSoft = Color(if (night) 0xFF8FA3B8 else 0xFF526071),
-            line = Color(if (night) 0xFFE63946 else 0xFF1E3A5F).copy(alpha = if (night) .18f else .10f),
+            bg = Color(if (night) 0xFF0A1018 else 0xFFE6EBF2), bgDeep = Color(if (night) 0xFF060B12 else 0xFFD8E0EA),
+            surface = Color(if (night) 0xFF141E2A else 0xFFFFFFFF), surfaceStrong = Color(if (night) 0xFF1C2938 else 0xFFFFFFFF),
+            surfaceMuted = Color(if (night) 0xFF0F1722 else 0xFFE9EEF5),
+            text = Color(if (night) 0xFFF1F5F9 else 0xFF131B26), textSoft = Color(if (night) 0xFF9DB0C2 else 0xFF4C5B6B),
+            line = Color(if (night) 0xFFE63946 else 0xFF1E3A5F).copy(alpha = if (night) .28f else .16f),
             accent = Color(if (night) 0xFFE63946 else 0xFFC82333),
-            accentStrong = Color(if (night) 0xFFFFA3A9 else 0xFFAC1F2B), accentSoft = Color(if (night) 0xFF43242F else 0xFFFBE0E2),
+            accentStrong = Color(if (night) 0xFFFFA3A9 else 0xFFA51E2C), accentSoft = Color(if (night) 0xFF43242F else 0xFFFBE0E2),
             characterArt = true, artworkStyle = VisualStyle.SPIDERMAN, accentSub = Color(if (night) 0xFF3B82F6 else 0xFF1D4E89),
+            cardRadiusDp = 18f, buttonRadiusDp = 12f, borderWidthDp = 1.5f, shadowDp = if (night) 0f else 3f,
+            navCapsuleBg = Color(0xFF121924), navCapsuleFg = Color.White,
+            navCapsuleSub = Color(0xFFC7D6EA), navCapsuleEdge = Color(if (night) 0xFFE63946 else 0xFFC82333).copy(alpha = .7f),
         )
         VisualStyle.JAPANESE -> if (night) base.copy(
             bg = Color(0xFF24221F), bgDeep = Color(0xFF191815),
@@ -186,7 +217,8 @@ val Palette.disabledContent: Color get() = textSoft.copy(alpha = 0.85f)
 fun paletteFor(theme: ThemeChoice, accent: AccentTheme = AccentTheme.MIST_BLUE, style: VisualStyle = VisualStyle.ORIGINAL): Palette {
     val base = styledBase(theme == ThemeChoice.NIGHT, style)
     if (style in setOf(VisualStyle.ORIGINAL, VisualStyle.MECHA, VisualStyle.POMPOMPURIN, VisualStyle.SPIDERMAN) && accent == style.defaultAccent) return base
-    val c = if (theme == ThemeChoice.NIGHT) accent.night else accent.day
+    // 機甲日夜皆深色底：使用者改強調色時也取夜間組，避免深色強調字落在深色卡片上。
+    val c = if (theme == ThemeChoice.NIGHT || style == VisualStyle.MECHA) accent.night else accent.day
     return base.copy(accent = Color(c.accent), accentStrong = Color(c.accentStrong), accentSoft = Color(c.accentSoft))
 }
 

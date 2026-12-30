@@ -264,7 +264,7 @@ fun manualResult(item: ManualItem, ok: Boolean?, note: String = "", scenario: St
 
 
 object Report {
-    fun text(context: Context, results: Map<String, CheckResult>, includeNavSnapshots: Boolean = true): String {
+    fun text(context: Context, results: Map<String, CheckResult>, includeNavSnapshots: Boolean = false): String {
         val sb = StringBuilder()
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.TAIWAN).format(Date())
         sb.appendLine("車機桌面 實機檢測報告")

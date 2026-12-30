@@ -54,11 +54,17 @@ fun ParkingMemoryCard(stationaryNow: () -> Boolean) {
                 OutlinedButton(onClick = {
                     if (!stationaryNow()) return@OutlinedButton
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("停車座標", coordinates))
+                    clipboard.setPrimaryClip(ClipData.newPlainText("停車座標", coordinates).apply { description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) } })
                     Toast.makeText(context, "已複製座標", Toast.LENGTH_SHORT).show()
                 }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("複製座標") }
             }
-            Text("GPS 估算停車位置，不代表已確認排檔。", style = MaterialTheme.typography.bodySmall)
+            Text("GPS 估算停車位置，不代表已確認排檔。僅存本機，可清除。", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = {
+                if (!stationaryNow()) return@TextButton
+                ParkingMemoryController.clearAll(context)
+                selectedTimestamp = null; showHistory = false
+                Toast.makeText(context, "已清除停車紀錄", Toast.LENGTH_SHORT).show()
+            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("清除停車紀錄") }
         }
     }
 }

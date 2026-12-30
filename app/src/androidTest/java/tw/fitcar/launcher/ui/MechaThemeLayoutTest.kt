@@ -48,7 +48,7 @@ class MechaThemeLayoutTest {
                                 playerName = "Spotify", title = "晴天", artist = "周杰倫", playbackState = PlaybackState.STATE_PAUSED,
                                 durationMs = 240000, actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_SEEK_TO or
                                     PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS),
-                            gps = fix, slots = List(8) { SlotView(player.key, player) }, actions = actions,
+                            gps = fix, slots = List(8) { SlotView(player.key, player) }, actions = actions, initiallyAutoFocus = false,
                             mapContent = { _, m -> Box(m.testTag("mecha-map").background(Color(0xFF303743))) })
                     }
                 }

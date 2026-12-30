@@ -184,7 +184,8 @@ internal fun MechaEnergyBars(media: MediaUiState, statusText: String) {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         permissionGranted = it
     }
-    val spectrumState = rememberSpectrumFrame(media.isPlaying, permissionGranted, LocalHomeVisible.current)
+    val driving = LocalDriving.current
+    val spectrumState = rememberSpectrumFrame(media.isPlaying && !driving, permissionGranted, LocalHomeVisible.current && !driving)
     // 文字與按鈕只跟著狀態（播放中／需權限／不支援／暫停）改變才重組
     val status by remember(spectrumState) { derivedStateOf { spectrumState.value.status } }
     val isPlaying = media.isPlaying
@@ -201,9 +202,11 @@ internal fun MechaEnergyBars(media: MediaUiState, statusText: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Hint(statusText, size = 14, essential = true)
-        Hint(spectrumLabel, size = 14, essential = true)
-        if (status == SpectrumStatus.PERMISSION_REQUIRED) {
+        if (!driving) {
+            Hint(statusText, size = 14, essential = true)
+            Hint(spectrumLabel, size = 14, essential = true)
+        }
+        if (!driving && status == SpectrumStatus.PERMISSION_REQUIRED) {
             SecondaryButton("允許音訊頻譜", { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) })
         }
         Canvas(Modifier.width(220.dp).height(92.dp).padding(vertical = 4.dp)) {
@@ -217,7 +220,7 @@ internal fun MechaEnergyBars(media: MediaUiState, statusText: String) {
                 val color = when {
                     index % 4 == 0 -> palette.accentStrong
                     index % 2 == 0 -> palette.accent
-                    else -> Color(0xFFE9667C)
+                    else -> palette.accentSub ?: palette.accentStrong
                 }
                 val x = index * (barWidth + gap)
                 drawRect(color, Offset(x, size.height - height), Size(barWidth, height))

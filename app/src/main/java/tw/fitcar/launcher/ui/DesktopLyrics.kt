@@ -115,7 +115,7 @@ internal fun LyricsLines(result: LyricsResult, media: MediaUiState) {
         size = 14, essential = result.lines.isEmpty() && result.plain.isNullOrBlank())
     Column(
         Modifier.fillMaxWidth().semantics { if (canSync) contentDescription = result.status }
-            .clickable(enabled = canSync || result.plain != null || result.lines.isNotEmpty()) { full = true },
+            .clickable(enabled = !driving && (canSync || result.plain != null || result.lines.isNotEmpty())) { full = true },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (canSync) {
@@ -130,7 +130,8 @@ internal fun LyricsLines(result: LyricsResult, media: MediaUiState) {
             if (more) Hint("無時間碼，只顯示前段；點一下看全文", size = 14)
         }
     }
-    if (full) FullScreenLyrics(result, media, position, canSync) { full = false }
+    LaunchedEffect(driving) { if (driving) full = false }
+    if (full && !driving) FullScreenLyrics(result, media, position, canSync) { full = false }
 }
 
 /** 全螢幕歌詞：目前行 40 sp，前後各兩行；無時間碼時可捲動全文。點任意處關閉。 */
@@ -148,7 +149,7 @@ private fun FullScreenLyrics(result: LyricsResult, media: MediaUiState, position
                 val i = Lrc.current(result.lines, position)
                 for (k in i - 2..i + 2) {
                     val line = result.lines.getOrNull(k) ?: continue
-                    Text(line.text.ifBlank { "♪" }, color = if (k == i) p.text else p.textSoft,
+                    Text(line.text.ifBlank { "♪" }, color = if (k == i) p.accentStrong else p.textSoft,
                         fontSize = if (k == i) 40.sp else 24.sp, lineHeight = if (k == i) 48.sp else 30.sp,
                         fontWeight = if (k == i) FontWeight.Medium else FontWeight.Normal, textAlign = TextAlign.Center)
                 }

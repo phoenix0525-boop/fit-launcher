@@ -12,7 +12,7 @@ import android.provider.Settings
  */
 object SecureSettingsHeal {
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("secure_heal", Context.MODE_PRIVATE)
-    fun enabled(context: Context) = prefs(context).getBoolean("auto_heal", true)
+    fun enabled(context: Context) = prefs(context).getBoolean("auto_heal", false)
     fun setEnabled(context: Context, on: Boolean) = prefs(context).edit().putBoolean("auto_heal", on).apply()
 
     fun granted(context: Context) =

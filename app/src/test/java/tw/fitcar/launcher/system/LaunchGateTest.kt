@@ -32,7 +32,8 @@ class LaunchGateTest {
     }
     @Test fun minimumGapAppliesExceptFactoryReturn() {
         assertFalse(d(Reason.SCREEN_ON, now = 20_000, last = 17_000).launch)
-        assertTrue(d(Reason.SCREEN_ON, now = 20_000, last = 14_000).launch)
+        assertTrue(d(Reason.SCREEN_ON, now = 20_000, last = 14_000, fg = "com.syu.launcher").launch)
+        assertFalse(d(Reason.SCREEN_ON, now = 20_000, last = 14_000).launch)
         // 原廠剛搶回桌面時仍要能切回（原廠切回自有 2 秒間隔與防迴圈）
         assertTrue(d(Reason.FACTORY_RETURN, now = 20_000, last = 19_000, fg = "com.syu.launcher").launch)
     }
@@ -46,6 +47,10 @@ class LaunchGateTest {
         assertFalse(LaunchGate.sameBoot(null, 1_100_000, 100_000))
     }
     // 0.4.35
+    @Test fun screenOnSkipsUnknownAndNeutralForeground() {
+        assertFalse(d(Reason.SCREEN_ON, fg = null).launch)
+        assertFalse(d(Reason.SCREEN_ON, fg = "com.android.systemui").launch)
+    }
     @Test fun screenOnSkipsWhileNavigationForeground() {
         assertFalse(d(Reason.SCREEN_ON, fg = "com.kingwaytek.a5i_3d.plus").launch)
         assertFalse(d(Reason.SCREEN_ON, fg = "com.google.android.apps.maps").launch)

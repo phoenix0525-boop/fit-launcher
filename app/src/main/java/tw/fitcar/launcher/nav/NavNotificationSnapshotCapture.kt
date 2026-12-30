@@ -15,9 +15,10 @@ internal object NavSnapshotPolicy {
     private val privatePackages = setOf("jp.naver.line.android", "com.android.mms", "com.google.android.apps.messaging",
         "com.samsung.android.messaging", "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "com.facebook.orca")
 
-    fun allowed(packageName: String, boundPackage: String?, category: String?, supportsNavigation: () -> Boolean): Boolean {
+    fun allowed(packageName: String, boundPackage: String?, category: String?, isOngoing: Boolean = false, supportsNavigation: () -> Boolean): Boolean {
         if (packageName != boundPackage || packageName in privatePackages) return false
-        if (packageName in known) return true
+        // 已知導航 App 也只記導航類通知，避免位置分享／評論等非導航內容入快照。
+        if (packageName in known) return category == "navigation" || isOngoing
         // Unknown apps fail closed: require an actual navigation intent handler AND a navigation notification.
         return category == "navigation" && supportsNavigation()
     }
@@ -33,7 +34,7 @@ internal object NavNotificationSnapshotCapture {
             val pkg = sbn.packageName
             if (pkg != bound) return
             val n = sbn.notification
-            if (!NavSnapshotPolicy.allowed(pkg, bound, n.category) {
+            if (!NavSnapshotPolicy.allowed(pkg, bound, n.category, (n.flags and Notification.FLAG_ONGOING_EVENT) != 0) {
                     Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=0,0"))
                         .setPackage(pkg).resolveActivity(context.packageManager) != null
                 }) return

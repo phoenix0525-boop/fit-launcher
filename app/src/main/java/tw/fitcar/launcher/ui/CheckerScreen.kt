@@ -472,22 +472,26 @@ private fun ReportTab(results: Map<String, CheckResult>) {
     val ctx = LocalContext.current
     val text = remember(results) { Report.text(ctx, results, includeNavSnapshots = false) }
     var saved by remember { mutableStateOf<String?>(null) }
-    val saveReport: () -> Unit = {
-        saved = try { "已儲存：" + Report.save(ctx, Report.text(ctx, results)) } catch (e: Exception) { "儲存失敗：${e.message}" }
+    val saveReport: (Boolean) -> Unit = { includeDiagnostics ->
+        saved = try { "已儲存：" + Report.save(ctx, Report.text(ctx, results, includeNavSnapshots = includeDiagnostics)) } catch (e: Exception) { "儲存失敗：${e.message}" }
     }
-    NavNotificationSnapshotCard(onExport = saveReport)
-    val foregroundEvents by tw.fitcar.launcher.system.ForegroundHistoryStore.shared.state.collectAsState()
+    NavNotificationSnapshotCard(onExport = { saveReport(true) })
+    val foregroundStore = tw.fitcar.launcher.system.ForegroundHistoryStore.shared
+    val foregroundEvents by foregroundStore.state.collectAsState()
+    val foregroundEnabled by foregroundStore.enabled.collectAsState()
     Section("前景套件切換紀錄") {
-        Hint("只保留記憶體最近 10 筆套件與時間，不讀畫面內容。請停車確認並分享。", size = 15)
+        Hint("預設關閉。開啟後只保留記憶體最近 10 筆套件與時間，關閉即清除，不讀畫面內容。請停車確認並分享。", size = 15)
+        SecondaryButton(if (foregroundEnabled) "停用並清除前景紀錄" else "啟用前景除錯紀錄", { foregroundStore.setEnabled(!foregroundEnabled) }, Modifier.fillMaxWidth().heightIn(min = 56.dp))
         if (foregroundEvents.isEmpty()) Hint("尚未取得前景套件切換", size = 15)
         foregroundEvents.asReversed().forEach { event ->
             val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.TAIWAN).format(java.util.Date(event.timestampMs))
             Text("$time  ${event.packageName}", color = LocalPalette.current.text, fontSize = 14.sp)
         }
         SecondaryButton("清除前景紀錄", { tw.fitcar.launcher.system.ForegroundHistoryStore.shared.clear() })
+        Hint("下方動作會包含暫存的導航通知與前景套件，可能含路名及目的地，請核對後分享。", size = 15)
         PrimaryButton("一鍵複製驗收報告", {
             try {
-                val clip = android.content.ClipData.newPlainText("車機實機驗收", Report.text(ctx, results))
+                val clip = android.content.ClipData.newPlainText("車機實機驗收", Report.text(ctx, results, includeNavSnapshots = true))
                 clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
                 (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
                 Toast.makeText(ctx, "已複製驗收報告", Toast.LENGTH_SHORT).show()
@@ -498,10 +502,10 @@ private fun ReportTab(results: Map<String, CheckResult>) {
     }
     saved?.let { Hint(it, size = 15, color = LocalPalette.current.text) }
     Section("匯出報告") {
-        Hint("存成文字檔後，可用隨身碟或手機帶出，直接交給 AI 判斷下一步要改什麼。報告不含序號、IMEI；如有暫存導航快照，手動儲存或分享時會併入（可能含目的地）。", size = 14)
+        Hint("存成文字檔後，可用隨身碟或手機帶出，直接交給 AI 判斷下一步要改什麼。報告不含序號、IMEI；本區儲存或分享不含導航及前景快照，須使用上方明確的除錯匯出。", size = 14)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton("存到「下載」資料夾", {
-                saveReport()
+                saveReport(false)
             })
             SecondaryButton("分享…", {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Report.text(ctx, results))

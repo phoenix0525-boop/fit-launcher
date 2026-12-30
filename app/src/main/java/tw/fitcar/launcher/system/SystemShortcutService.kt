@@ -28,8 +28,11 @@ class SystemShortcutService : AccessibilityService() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_ON && DesktopGuard.wakeLaunch(context)) {
                 // 等系統與原廠桌面先完成喚醒，再開啟一次；不重試。
+                val wakeAt = SystemClock.elapsedRealtime()
                 handler.postDelayed({
-                    val (ok, note) = DesktopGuard.autoLaunch(context, LaunchGate.Reason.SCREEN_ON, foreground)
+                    // 喚醒先等新前景事件；過期套件不代表倒車畫面不存在。
+                    val latest = foreground.takeIf { foregroundAtElapsed >= wakeAt && SystemClock.elapsedRealtime() - foregroundAtElapsed in 0..5_000 }
+                    val (ok, note) = DesktopGuard.autoLaunch(context, LaunchGate.Reason.SCREEN_ON, latest)
                     DesktopGuard.recordEvent(context, if (ok) "螢幕喚醒：已開啟車機桌面" else "螢幕喚醒：未開啟（$note）")
                 }, 1500)
             }
@@ -56,8 +59,8 @@ class SystemShortcutService : AccessibilityService() {
         val pkg = event.packageName?.toString()
         val cls = event.className?.toString()
         if (pkg != null) ForegroundHistoryStore.shared.record(pkg, System.currentTimeMillis())
-        foreground = pkg ?: foreground
         val now = SystemClock.elapsedRealtime()
+        if (!pkg.isNullOrBlank()) { foreground = pkg; foregroundAtElapsed = now }
         if (now - homesLoaded > 60_000) { homes = DesktopGuard.factoryHomes(this); homesLoaded = now }
 
         val d = DesktopGuardPolicy.decide(DesktopGuard.autoReturn(this), now, pkg, cls, homes, DesktopGuard.pausedUntil(this), returns)
@@ -85,7 +88,12 @@ class SystemShortcutService : AccessibilityService() {
         try { unregisterReceiver(screenReceiver) } catch (_: Exception) { }
         NavOverlay.hide(this)
         handler.removeCallbacksAndMessages(null)
-        if (instance.get() === this) instance.clear()
+        if (instance.get() === this) {
+            instance.clear()
+            foreground = null
+            foregroundAtElapsed = 0L
+            ForegroundHistoryStore.shared.setEnabled(false)
+        }
         super.onDestroy()
     }
 
@@ -99,6 +107,7 @@ class SystemShortcutService : AccessibilityService() {
     companion object {
         private var instance = WeakReference<SystemShortcutService>(null)
         /** 最近一次視窗切換的前景套件（只在服務開啟時更新，只存在記憶體）。 */
+        @Volatile private var foregroundAtElapsed: Long = 0L
         @Volatile var foreground: String? = null
             private set
         fun request(): ShortcutResult = instance.get()?.openSplitOrRecents() ?: ShortcutResult.NOT_ENABLED

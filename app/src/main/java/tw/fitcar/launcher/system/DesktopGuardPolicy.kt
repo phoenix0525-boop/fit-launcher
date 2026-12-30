@@ -110,8 +110,11 @@ object LaunchGate {
                 else -> Verdict(true, "開機補開")
             }
             // 0.4.35：FYT 熄火喚醒常恢復熄火前的導航畫面，導航中不拉回桌面
-            Reason.SCREEN_ON -> if (foreground != null && foreground in navigationPackages) Verdict(false, "導航中（$foreground），不切回")
-                else Verdict(true, "")
+            Reason.SCREEN_ON -> when {
+                foreground.isNullOrBlank() || isNeutral(foreground) -> Verdict(false, "前景未知或系統介面，不自動切回")
+                foreground in navigationPackages -> Verdict(false, "導航中（$foreground），不切回")
+                else -> Verdict(true, "")
+            }
             Reason.FACTORY_RETURN -> Verdict(true, "")
         }
     }

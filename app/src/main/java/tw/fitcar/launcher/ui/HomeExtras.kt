@@ -126,7 +126,7 @@ internal fun TripChip() {
                     Hint("只用 GPS 計算，不讀取車輛電腦或油耗資料；只存在記憶體，停車 30 分鐘後再出發會自動重算。", size = 14, essential = true)
                 }
             },
-            confirmButton = { TextButton(onClick = { open = false }) { Text("關閉", color = p.accent, fontSize = 18.sp) } },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("關閉", color = p.accentStrong, fontSize = 18.sp) } },
             dismissButton = { TextButton(onClick = { TripMeter.reset(); open = false }) { Text("歸零", color = p.textSoft, fontSize = 18.sp) } },
         )
     }

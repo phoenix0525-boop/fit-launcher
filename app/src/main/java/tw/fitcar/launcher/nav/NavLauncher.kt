@@ -73,7 +73,7 @@ object NavLauncher {
                 val app = AppRepository.resolve(context, state.bindings.navigation)
                     ?: return LaunchResult.Failed("導航 App 找不到，請重新綁定。")
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("導航地址", plan.clipboardText))
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("導航地址", plan.clipboardText).apply { description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) } })
                 android.widget.Toast.makeText(context, "已複製地址，可直接貼上搜尋", android.widget.Toast.LENGTH_SHORT).show()
                 context.startActivity(AppRepository.launchIntent(app.component))
                 LaunchResult.Ok

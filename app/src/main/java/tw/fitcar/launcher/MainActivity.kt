@@ -372,7 +372,7 @@ class MainActivity : ComponentActivity() {
                 when (which) {
                     0 -> {
                         val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("導航地址", place.address))
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("導航地址", place.address).apply { description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) } })
                         toast("已複製地址；請在導航 App 內搜尋，或使用它的回家／公司快捷鍵。")
                         handleNav(NavLauncher.open(this, forceFullscreen = true))
                     }
@@ -498,6 +498,23 @@ class MainActivity : ComponentActivity() {
             locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
         LaunchedEffect(screen, tick) { if (screen == Screen.Checker) runChecks() }
+        // 行駛安全閘門：起步後自動離開設定／檢測／選 App 等深度操作畫面，回到主畫面。
+        // 以 flow 收集判斷，不在 Root 收集 GPS，避免每秒重組整棵樹。
+        LaunchedEffect(Unit) {
+            var driving = false
+            kotlinx.coroutines.flow.combine(GpsSpeed.state, androidx.compose.runtime.snapshotFlow { screen to activityResumed }) { gps, selection -> gps to selection }
+                .collect { (gps, selection) ->
+                val now = android.os.SystemClock.elapsedRealtime()
+                driving = tw.fitcar.launcher.system.DrivingMode.next(
+                    driving, gps.speedKmh, gps.isFresh(now),
+                    if (gps.fixElapsed > 0) now - gps.fixElapsed else Long.MAX_VALUE,
+                )
+                if (driving && selection.second && selection.first != Screen.Home && selection.first != Screen.AllApps && screen == selection.first) {
+                    screen = Screen.Home
+                    toast("行駛中已返回桌面，停車後再設定")
+                }
+            }
+        }
 
         BackHandler(enabled = screen != Screen.Home) {
             screen = when (val s = screen) {

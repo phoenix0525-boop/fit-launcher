@@ -108,7 +108,7 @@ fun FullScreenAppList(
         } else {
             LazyVerticalGrid(
                 columns = if (fixedColumns != null) GridCells.Fixed(fixedColumns) else GridCells.Adaptive(minSize = 150.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth().clip(RadiusLg).background(p.surface.copy(alpha = if (LocalFullThemeActive.current) effectiveCardOpacity(LocalThemeAppearance.current.clarity.alpha) else 1f)).border(1.dp, p.line, RadiusLg),
+                modifier = Modifier.weight(1f).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(p.cardRadiusDp.dp)).background(p.cardBrush(if (LocalFullThemeActive.current) effectiveCardOpacity(LocalThemeAppearance.current.clarity.alpha) else 1f)).border(p.borderWidthDp.dp, p.cardEdge(), androidx.compose.foundation.shape.RoundedCornerShape(p.cardRadiusDp.dp)),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -153,8 +153,8 @@ private fun AppTile(app: AppEntry, selected: Boolean, onSelect: (AppEntry) -> Un
     ) {
         androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier.fillMaxWidth(0.82f).widthIn(max = 96.dp).aspectRatio(1f)
-                .softShadow(p, RadiusLg, elevation = 2.dp).clip(RadiusLg)
-                .background(p.surfaceStrong).border(1.dp, p.line, RadiusLg),
+                .softShadow(p, androidx.compose.foundation.shape.RoundedCornerShape(p.cardRadiusDp.dp)).clip(androidx.compose.foundation.shape.RoundedCornerShape(p.cardRadiusDp.dp))
+                .background(p.cardBrush(1f)).border(p.borderWidthDp.dp, p.cardEdge(), androidx.compose.foundation.shape.RoundedCornerShape(p.cardRadiusDp.dp)),
             contentAlignment = Alignment.Center,
         ) {
             AppIcon(app.icon, maxWidth * 0.72f, component = app.component)
@@ -192,6 +192,6 @@ fun ShortcutEditDialog(
                 SecondaryButton("移除捷徑（不會解除安裝）", onRemove, Modifier.fillMaxWidth())
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("完成", fontSize = 18.sp, color = p.accent) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("完成", fontSize = 18.sp, color = p.accentStrong) } },
     )
 }

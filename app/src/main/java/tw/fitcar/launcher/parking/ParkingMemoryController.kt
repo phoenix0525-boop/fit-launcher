@@ -47,6 +47,13 @@ object ParkingMemoryController {
             entry
         }.getOrNull()
     }
+    /** 使用者主動清除全部停車紀錄（僅本機檔案）。 */
+    @Synchronized fun clearAll(context: Context) {
+        initialize(context)
+        runCatching { store?.clear() }
+        _items.value = emptyList()
+        capturedStop = null
+    }
     @Synchronized fun updateAddress(timestampMs: Long, label: String) {
         runCatching { _items.value = store?.updateAddress(timestampMs, label).orEmpty() }
     }

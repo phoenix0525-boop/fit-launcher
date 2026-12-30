@@ -33,7 +33,7 @@ class NavNotificationSnapshotStoreTest {
         }
     }
 
-    @Test fun disabledNeverInvokesExtractionAndRetainsPreviouslyCapturedUntilClear() {
+    @Test fun disabledNeverInvokesExtractionAndClearsPreviouslyCaptured() {
         val store = NavNotificationSnapshotStore()
         assertFalse(store.isEnabled)
         store.record(maps, allowed) { error("must not extract") }
@@ -42,7 +42,7 @@ class NavNotificationSnapshotStoreTest {
         store.record(maps, allowed) { sample() }
         store.setEnabled(false)
         store.record(maps, allowed) { error("must not extract") }
-        assertEquals(1, store.status.value.count)
+        assertEquals(0, store.status.value.count)
     }
 
     @Test fun nonBoundPackageAndMismatchedSnapshotNeverRecorded() {
@@ -91,8 +91,10 @@ class NavNotificationSnapshotStoreTest {
         assertFalse(NavSnapshotPolicy.allowed(maps, king, "navigation") { error("not needed") })
         assertFalse(NavSnapshotPolicy.allowed(line, line, "navigation") { true })
         assertFalse(NavSnapshotPolicy.allowed("com.google.android.apps.messaging", "com.google.android.apps.messaging", "navigation") { true })
-        assertTrue(NavSnapshotPolicy.allowed(maps, maps, null) { error("known bound app") })
-        assertTrue(NavSnapshotPolicy.allowed(king, king, null) { error("known bound app") })
+        assertFalse(NavSnapshotPolicy.allowed(maps, maps, null) { error("known bound app") })
+        assertTrue(NavSnapshotPolicy.allowed(maps, maps, "navigation") { error("known bound app") })
+        assertTrue(NavSnapshotPolicy.allowed(maps, maps, null, isOngoing = true) { error("known bound app") })
+        assertTrue(NavSnapshotPolicy.allowed(king, king, "navigation") { error("known bound app") })
     }
 
     @Test fun unknownBoundAppRequiresNavigationCategoryAndPublicIntentCapability() {

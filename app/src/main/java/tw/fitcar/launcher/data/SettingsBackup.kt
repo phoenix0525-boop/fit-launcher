@@ -11,10 +11,14 @@ object SettingsBackup {
     fun known(group: String, key: String): Boolean = when (group) {
         "fit_launcher" -> key in setOf("start_desktop_on_boot", "auto_schedule", "auto_theme", "manual_theme", "manual_brightness", "smooth_transition", "bind_navigation", "bind_music", "bind_shield", "experimental_split", "split_navigation_side", "media_mode", "shortcut_pages", "accent_theme", "visual_style", "home_address", "work_address", "home_lat", "home_lng", "work_lat", "work_lng", "navigation_clipboard_compatibility", "speed_alert_kmh", "sleep_minutes") || Regex("fav_[1-3]_(label|address|lat|lng)").matches(key) || Regex("shortcut_([0-9]|1[0-9]|2[0-3])").matches(key) || Regex("period_(day|dusk|night)_(start|end|brightness)").matches(key)
         "theme_appearance" -> key in setOf("full", "small", "clarity", "keep_driving_transparency")
-        "map_preferences" -> key == "auto_zoom"
+        "map_preferences" -> key in setOf("auto_zoom", "auto_drive_focus")
         "desktop_dimming" -> key in setOf("auto", "percent")
         else -> false
     }
+    /** 較舊備份未匯出的安全開機偏好及新版極簡設定，勿當成使用者刻意重設。 */
+    fun preserveWhenAbsent(group: String, key: String): Boolean =
+        (group == "fit_launcher" && key == "start_desktop_on_boot") ||
+        (group == "map_preferences" && key == "auto_drive_focus")
     private fun validate(g: String, k: String, v: Any) {
         fun integer(range: IntRange) { require(v is Int && v in range) { "$k 超出範圍或不是整數" } }
         fun choice(values: Set<String>) { require(v is String && v in values) { "$k 選項不支援" } }

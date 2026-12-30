@@ -41,7 +41,7 @@ class VisualStyleTest {
                     val p = paletteFor(theme, accent, style)
                     assertEquals(theme == ThemeChoice.NIGHT, p.isNight)
                     if (style in listOf(VisualStyle.ORIGINAL, VisualStyle.MECHA, VisualStyle.POMPOMPURIN, VisualStyle.SPIDERMAN) && accent == style.defaultAccent) assertEquals(styledBase(p.isNight, style).accent, p.accent)
-                    else assertEquals(if (p.isNight) accent.night.accent else accent.day.accent, p.accent.toArgb().toLong() and 0xFFFFFFFFL)
+                    else assertEquals(if (p.isNight || style == VisualStyle.MECHA) accent.night.accent else accent.day.accent, p.accent.toArgb().toLong() and 0xFFFFFFFFL)
                     if (p.isNight) assertTrue(Contrast.luminance(p.bg.toArgb().toLong()) < 0.05)
                     if (style == VisualStyle.SPIDERMAN && !p.isNight) assertTrue("Spider day remains light", Contrast.luminance(p.bg.toArgb().toLong()) > .45)
                 }

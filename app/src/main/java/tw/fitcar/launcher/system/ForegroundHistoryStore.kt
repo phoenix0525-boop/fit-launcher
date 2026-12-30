@@ -13,9 +13,15 @@ class ForegroundHistoryStore {
     private val events = ArrayDeque<ForegroundEvent>()
     private val mutable = MutableStateFlow<List<ForegroundEvent>>(emptyList())
     val state = mutable.asStateFlow()
+    private val enabledState = MutableStateFlow(false)
+    val enabled = enabledState.asStateFlow()
+    fun setEnabled(value: Boolean) = synchronized(lock) {
+        enabledState.value = value
+        if (!value) { events.clear(); mutable.value = emptyList() }
+    }
 
     fun record(packageName: String, timestampMs: Long) = synchronized(lock) {
-        if (packageName.isBlank() || timestampMs <= 0 || events.lastOrNull()?.packageName == packageName) return@synchronized
+        if (!enabledState.value || packageName.isBlank() || timestampMs <= 0 || events.lastOrNull()?.packageName == packageName) return@synchronized
         if (events.size == 10) events.removeFirst()
         events.addLast(ForegroundEvent(packageName, timestampMs))
         mutable.value = events.toList()

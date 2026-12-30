@@ -52,6 +52,13 @@ class SettingsBackupTest {
         }
         assertTrue(runCatching { SettingsBackup.encode(mapOf("fit_launcher" to mapOf("split_navigation_side" to "top")),"t","now") }.isFailure)
     }
+    @Test fun newFocusPreferenceAndLegacyMissingKeys() {
+        val m = mapOf("map_preferences" to mapOf<String,Any>("auto_zoom" to false, "auto_drive_focus" to false))
+        assertEquals(m, SettingsBackup.decode(SettingsBackup.encode(m, "0.4.44", "now")).groups)
+        assertTrue(SettingsBackup.preserveWhenAbsent("fit_launcher", "start_desktop_on_boot"))
+        assertTrue(SettingsBackup.preserveWhenAbsent("map_preferences", "auto_drive_focus"))
+        assertFalse(SettingsBackup.preserveWhenAbsent("map_preferences", "auto_zoom"))
+    }
     @Test fun startupPreferenceRoundTripsButRequestHistoryIsExcluded() {
         assertFalse(LauncherState().startOnBoot)
         val values = mapOf("fit_launcher" to mapOf<String,Any>("start_desktop_on_boot" to true, "startup_request_token" to "not-exported"))

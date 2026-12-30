@@ -60,7 +60,9 @@ class NavNotificationSnapshotStore {
     val isEnabled: Boolean get() = status.value.enabled
 
     fun setEnabled(enabled: Boolean) = synchronized(lock) {
-        mutableStatus.value = mutableStatus.value.copy(enabled = enabled)
+        // 停用即清除暫存：關閉開關代表停止蒐集，不保留舊快照供複製／匯出。
+        if (!enabled) buffers.clear()
+        mutableStatus.value = Status(enabled, if (enabled) buffers.values.sumOf { it.size } else 0)
     }
 
     /** Capture is lazy and only invoked after the enabled and bound-package gates. */

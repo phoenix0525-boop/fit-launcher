@@ -41,17 +41,20 @@ internal object CardLook {
 }
 
 /** Solid surfaces keep the map and status information visually dominant; preserve transparency controls. */
-internal fun Palette.cardBrush(alpha: Float): Brush = SolidColor(surface.copy(alpha = alpha))
+/** 卡片垂直漸層：surfaceStrong→surface 製造分層；alpha 沿用透明度控制，文字對比以兩端色驗證。 */
+internal fun Palette.cardBrush(alpha: Float): Brush =
+    Brush.verticalGradient(listOf(surfaceStrong.copy(alpha = alpha), surface.copy(alpha = alpha)))
 
-/** One consistent, subdued dividing edge. */
-internal fun Palette.cardEdge(): Brush = SolidColor(line)
+/** 卡片邊：分隔線色漸層到副強調色（無副色時用 accent 低 alpha），只作邊框不承載文字。 */
+internal fun Palette.cardEdge(): Brush =
+    Brush.linearGradient(listOf(line, (accentSub ?: accent).copy(alpha = if (isNight) .35f else .28f)))
 
 /** Solid action fill uses the exact color for which onAccent contrast is calculated. */
 internal fun Palette.accentBrush(): Brush = SolidColor(accent)
 
 /** 柔和陰影；不符合 [CardLook.shadowed] 時不做任何事。須放在 clip 之前。 */
-internal fun Modifier.softShadow(p: Palette, shape: Shape, opacity: Float = 1f, elevation: Dp = CardLook.SHADOW): Modifier =
-    if (!CardLook.shadowed(p.isNight, p.artworkStyle == VisualStyle.MECHA, opacity)) this
+internal fun Modifier.softShadow(p: Palette, shape: Shape, opacity: Float = 1f, elevation: Dp = p.shadowDp.dp): Modifier =
+    if (elevation <= 0.dp || !CardLook.shadowed(p.isNight, p.artworkStyle == VisualStyle.MECHA, opacity)) this
     else this.shadow(elevation, shape, clip = false,
         ambientColor = Color.Black.copy(alpha = CardLook.SHADOW_ALPHA), spotColor = Color.Black.copy(alpha = CardLook.SHADOW_ALPHA))
 

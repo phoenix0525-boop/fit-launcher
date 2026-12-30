@@ -47,11 +47,11 @@ class NavNotificationSnapshotLayoutTest {
             store.clear(); store.setEnabled(true)
             store.record(pkg, setOf(pkg)) { NavNotificationSnapshot(pkg, 9, null, null, "navigation", true, 1, 2,
                 "測試道路", null, null, null, null, null, null, emptyList(), null, emptyList(), emptyList()) }
-            val report = tw.fitcar.launcher.check.Report.text(ctx, emptyMap())
+            val report = tw.fitcar.launcher.check.Report.text(ctx, emptyMap(), includeNavSnapshots = true)
             assertTrue(report.contains("navNotificationSnapshots")); assertTrue(report.contains("測試道路"))
             assertFalse(tw.fitcar.launcher.check.Report.text(ctx, emptyMap(), includeNavSnapshots = false).contains("測試道路"))
             store.clear()
-            assertFalse(tw.fitcar.launcher.check.Report.text(ctx, emptyMap()).contains("navNotificationSnapshots"))
+            assertFalse(tw.fitcar.launcher.check.Report.text(ctx, emptyMap(), includeNavSnapshots = true).contains("navNotificationSnapshots"))
         } finally { store.clear(); store.setEnabled(false) }
     }
 
